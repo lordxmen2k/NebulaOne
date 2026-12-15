@@ -142,7 +142,15 @@ class ActionExecutor:
         elif verb == "scroll":
             self.driver.scroll(action["direction"], action["count"])
         elif verb == "type":
-            self.driver.type_text(action["text"])
+            # Newlines inside a type line become Enter key presses so multi-line
+            # content (poems, notes) gets real line breaks in the target app.
+            text = action["text"].replace("\r\n", "\n").replace("\r", "\n")
+            segments = text.split("\n")
+            for index, segment in enumerate(segments):
+                if segment:
+                    self.driver.type_text(segment)
+                if index < len(segments) - 1:
+                    self.driver.key("enter")
         elif verb == "key":
             self.driver.key(action["combo"])
         elif verb == "wait":

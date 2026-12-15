@@ -29,7 +29,9 @@ Rules:
 - One single line only. No explanation, no numbering, no code fences, no quotes around the line.
 - Each element below already shows its exact click line; copy that whole line to click it.
 - Typing only works when text_focus is true. If text_focus is false, click the text_area element first; a type line sent while text_focus is false is ignored.
-- Text MUST be wrapped in double quotes, like: type "Hello, world". Copy the exact text and capitalisation from the Goal (not lowercase, no single quotes).
+- Text MUST be wrapped in double quotes, like: type "Hello, world". Keep the whole action on one line; write line breaks inside the text as \\n.
+- If the Goal quotes the exact text to type, copy that text exactly (same capitalisation, no single quotes).
+- If the Goal asks you to write or compose the text (a poem, a note, a message, an email), write it yourself in the type line: keep it short (at most 3 sentences or 4 short lines) and include what the Goal says. Do not copy the Goal instructions as the text.
 - Do the goal in the exact order written, one action per reply.
 - If State already shows the Goal is complete, reply: done
 - If your previous action already had the effect the goal needed, do not repeat it; move on to the next step or reply done."""
@@ -229,7 +231,7 @@ class OllamaActor:
         *,
         tasks: list[Task] | None = None,
         max_retries: int = 1,
-        num_predict: int = 32,
+        num_predict: int = 160,
         temperature: float = 0.0,
     ) -> None:
         if max_retries < 0:

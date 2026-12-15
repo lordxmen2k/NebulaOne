@@ -183,8 +183,10 @@ uv run python -c "import json; from nebulaone_refclient.observer import make_obs
   without re-executing it (`usage.stopped = "repeated_action"`), so a model
   loop cannot type or click the same control twice.
 - **What the server returns:** actions planned against that observation
-  (`task: null, verified: null` in `status.usage`). The client reports success
-  (`RESULT ok=True`) when the stream ends idle without errors.
+  (`task: null, verified: null` in `status.usage`). A `type` line may contain
+  `\n` escapes (for example a poem or a multi-paragraph note); with `--execute`
+  the client types each line and presses Enter between them. The client reports
+  success (`RESULT ok=True`) when the stream ends idle without errors.
 - **Caveats:** the observer is one accessibility level deep under the front
   window and is a snapshot; the AppleScript bridge has not been verified on Mac
   hardware in this repo's test setup (its output parser and the loop are unit

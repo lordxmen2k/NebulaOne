@@ -250,6 +250,12 @@ uv run python -c "import json; from nebulaone_refclient.observer import make_obs
 - Write the goal around elements that observation actually lists (role + name,
   one accessibility level under the front window); a goal naming a control that
   is absent gives the model nothing to match.
+- Goals can ask the model to compose text instead of quoting it, e.g.
+  `--goal "Type a poem into the focused document."` or
+  `--goal "Type a note for my accountant Elena that I will be late for the meeting on Tuesday"`.
+  The model writes it in one `type` line with `\n` escapes; the client turns
+  each `\n` into an Enter key press. Quote the exact text when you want it
+  copied verbatim.
 - Grant your terminal **Automation → System Events** (for `--observe`) and
   **Accessibility** (for `--execute`): System Settings → Privacy & Security →
   Automation / Accessibility, then restart the terminal. Missing permission

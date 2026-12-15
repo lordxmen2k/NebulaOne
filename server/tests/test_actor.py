@@ -167,7 +167,7 @@ class OllamaActorTests(unittest.TestCase):
             call["messages"][1],
             {"role": "user", "content": build_observation(self.task.goal, self.obs, first=True)},
         )
-        self.assertEqual(call["options"], {"temperature": 0.0, "num_predict": 32})
+        self.assertEqual(call["options"], {"temperature": 0.0, "num_predict": 160})
         self.assertEqual(call["stop"], ["\n"])
 
     def test_second_step_appends_assistant_turn_and_fresh_observation(self):

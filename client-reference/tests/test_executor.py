@@ -104,6 +104,24 @@ class ActionExecutorTests(unittest.TestCase):
         self.executor.execute_line('type "Hello, \\"Nebula\\" \\u00e9"')
         self.assertEqual(self.driver.calls, [("type", 'Hello, "Nebula" \u00e9')])
 
+    def test_type_with_newlines_presses_enter_between_lines(self):
+        self.executor.execute_line('type "Line one\\nLine two\\r\\nLine three\\n"')
+        self.assertEqual(
+            self.driver.calls,
+            [
+                ("type", "Line one"),
+                ("key", "enter"),
+                ("type", "Line two"),
+                ("key", "enter"),
+                ("type", "Line three"),
+                ("key", "enter"),
+            ],
+        )
+
+    def test_type_with_only_newline_sends_enter(self):
+        self.executor.execute_line('type "\\n"')
+        self.assertEqual(self.driver.calls, [("key", "enter")])
+
     def test_key_and_wait_and_done(self):
         self.executor.execute_line("key ctrl+shift+s")
         self.executor.execute_line("wait 250")
