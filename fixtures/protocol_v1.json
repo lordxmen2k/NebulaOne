@@ -1,0 +1,461 @@
+{
+  "protocol": 1,
+  "cases": [
+    {
+      "name": "hello_dual_displays",
+      "direction": "c2s",
+      "line": "{\"type\":\"hello\",\"proto_ver\":1,\"client_id\":\"mac-client-1\",\"platform\":\"macos\",\"displays\":[{\"id\":\"main\",\"bounds_pt\":[0,0,1512,982],\"scale\":2.0,\"bounds_px\":[0,0,3024,1964]},{\"id\":\"ext\",\"bounds_pt\":[1512,0,2560,1440],\"scale\":1.0,\"bounds_px\":[0,0,2560,1440]}],\"capabilities\":{\"screen\":true,\"mic\":true,\"speaker\":false,\"input\":true,\"overlay\":true,\"a11y\":true}}",
+      "valid": true
+    },
+    {
+      "name": "hello_fractional_points",
+      "direction": "c2s",
+      "line": "{\"type\":\"hello\",\"proto_ver\":1,\"client_id\":\"mac-client-2\",\"platform\":\"macos\",\"displays\":[{\"id\":\"odd\",\"bounds_pt\":[-100.5,0.25,200,100.75],\"scale\":2.0,\"bounds_px\":[0,0,400,202]}],\"capabilities\":{\"screen\":true}}",
+      "valid": true
+    },
+    {
+      "name": "frame_keyframe",
+      "direction": "c2s",
+      "line": "{\"type\":\"frame\",\"ts\":1765800000123.5,\"display_id\":\"main\",\"keyframe\":true,\"image_b64\":\"aGVsbG8=\"}",
+      "valid": true
+    },
+    {
+      "name": "frame_tiles",
+      "direction": "c2s",
+      "line": "{\"type\":\"frame\",\"ts\":1765800000200.0,\"display_id\":\"main\",\"keyframe\":false,\"tiles\":[[16,16,16,16],[32,16,16,16]]}",
+      "valid": true
+    },
+    {
+      "name": "frame_minimal",
+      "direction": "c2s",
+      "line": "{\"type\":\"frame\",\"ts\":1.0,\"display_id\":\"main\"}",
+      "valid": true
+    },
+    {
+      "name": "audio_ul",
+      "direction": "c2s",
+      "line": "{\"type\":\"audio_ul\",\"ts\":2.0,\"pcm_b64\":\"AAAA\",\"sample_rate\":16000}",
+      "valid": true
+    },
+    {
+      "name": "text_unicode",
+      "direction": "c2s",
+      "line": "{\"type\":\"text\",\"ts\":3.25,\"text\":\"Ouvre Notes et écris « héllo 世界 »\\nligne deux\"}",
+      "valid": true
+    },
+    {
+      "name": "user_takeover",
+      "direction": "c2s",
+      "line": "{\"type\":\"user_takeover\",\"ts\":4.0}",
+      "valid": true
+    },
+    {
+      "name": "confirm_response_allow",
+      "direction": "c2s",
+      "line": "{\"type\":\"confirm_response\",\"request_id\":\"r1\",\"allow\":true}",
+      "valid": true
+    },
+    {
+      "name": "confirm_response_deny",
+      "direction": "c2s",
+      "line": "{\"type\":\"confirm_response\",\"request_id\":\"r1\",\"allow\":false}",
+      "valid": true
+    },
+    {
+      "name": "ping_no_ts",
+      "direction": "c2s",
+      "line": "{\"type\":\"ping\"}",
+      "valid": true
+    },
+    {
+      "name": "ping_ts",
+      "direction": "c2s",
+      "line": "{\"type\":\"ping\",\"ts\":9.5}",
+      "valid": true
+    },
+    {
+      "name": "stop_no_reason",
+      "direction": "c2s",
+      "line": "{\"type\":\"stop\"}",
+      "valid": true
+    },
+    {
+      "name": "stop_reason",
+      "direction": "c2s",
+      "line": "{\"type\":\"stop\",\"reason\":\"user pressed stop\"}",
+      "valid": true
+    },
+    {
+      "name": "welcome",
+      "direction": "s2c",
+      "line": "{\"type\":\"welcome\",\"proto_ver\":1,\"session_id\":\"abc123\",\"server_manifest\":{\"protocol\":1,\"actor\":{\"model\":\"scripted-v0\",\"tier\":\"A\",\"runtime\":\"scripted (M0)\"},\"roles\":{\"actor\":\"local\",\"planner\":\"disabled\",\"asr\":\"cpu\",\"tts\":\"cpu\"},\"limits\":{\"max_actions_per_sec\":10}}}",
+      "valid": true
+    },
+    {
+      "name": "action_with_ts",
+      "direction": "s2c",
+      "line": "{\"type\":\"action\",\"line\":\"click 573 145\",\"seq\":4,\"ts\":1.0}",
+      "valid": true
+    },
+    {
+      "name": "action_no_ts",
+      "direction": "s2c",
+      "line": "{\"type\":\"action\",\"line\":\"type \\\"Hello, Nebula\\\"\",\"seq\":3}",
+      "valid": true
+    },
+    {
+      "name": "overlay_clear",
+      "direction": "s2c",
+      "line": "{\"type\":\"overlay\",\"op\":\"clear\"}",
+      "valid": true
+    },
+    {
+      "name": "overlay_text",
+      "direction": "s2c",
+      "line": "{\"type\":\"overlay\",\"op\":\"text\",\"payload\":{\"text\":\"hi\",\"x\":10,\"y\":20}}",
+      "valid": true
+    },
+    {
+      "name": "overlay_draw",
+      "direction": "s2c",
+      "line": "{\"type\":\"overlay\",\"op\":\"draw\",\"payload\":{\"points\":[[1,2],[3,4]]}}",
+      "valid": true
+    },
+    {
+      "name": "audio_dl",
+      "direction": "s2c",
+      "line": "{\"type\":\"audio_dl\",\"ts\":5.0,\"pcm_b64\":\"BBBB\",\"sample_rate\":24000}",
+      "valid": true
+    },
+    {
+      "name": "confirm_request",
+      "direction": "s2c",
+      "line": "{\"type\":\"confirm_request\",\"request_id\":\"r1\",\"verb\":\"delete\",\"description\":\"Delete 3 files\"}",
+      "valid": true
+    },
+    {
+      "name": "status_idle_usage",
+      "direction": "s2c",
+      "line": "{\"type\":\"status\",\"state\":\"idle\",\"model\":\"scripted-v0\",\"usage\":{\"task\":\"notes_hello\",\"steps\":4,\"verified\":true}}",
+      "valid": true
+    },
+    {
+      "name": "status_listening",
+      "direction": "s2c",
+      "line": "{\"type\":\"status\",\"state\":\"listening\"}",
+      "valid": true
+    },
+    {
+      "name": "status_acting",
+      "direction": "s2c",
+      "line": "{\"type\":\"status\",\"state\":\"acting\",\"model\":\"scripted-v0\"}",
+      "valid": true
+    },
+    {
+      "name": "status_paused",
+      "direction": "s2c",
+      "line": "{\"type\":\"status\",\"state\":\"paused\",\"model\":\"scripted-v0\"}",
+      "valid": true
+    },
+    {
+      "name": "status_stopped",
+      "direction": "s2c",
+      "line": "{\"type\":\"status\",\"state\":\"stopped\",\"model\":\"scripted-v0\"}",
+      "valid": true
+    },
+    {
+      "name": "stop_server_reason",
+      "direction": "s2c",
+      "line": "{\"type\":\"stop\",\"reason\":\"safety\"}",
+      "valid": true
+    },
+    {
+      "name": "pong_with_ts",
+      "direction": "s2c",
+      "line": "{\"type\":\"pong\",\"ts\":9.5}",
+      "valid": true
+    },
+    {
+      "name": "pong_no_ts",
+      "direction": "s2c",
+      "line": "{\"type\":\"pong\"}",
+      "valid": true
+    },
+    {
+      "name": "error",
+      "direction": "s2c",
+      "line": "{\"type\":\"error\",\"code\":\"unknown_goal\",\"message\":\"no scripted task matches 'x'\"}",
+      "valid": true
+    },
+    {
+      "name": "wrong_direction_action_c2s",
+      "direction": "c2s",
+      "line": "{\"type\":\"action\",\"line\":\"click 1 1\",\"seq\":1}",
+      "valid": false
+    },
+    {
+      "name": "wrong_direction_hello_s2c",
+      "direction": "s2c",
+      "line": "{\"type\":\"hello\",\"proto_ver\":1,\"client_id\":\"c1\",\"platform\":\"macos\",\"displays\":[{\"id\":\"main\",\"bounds_pt\":[0,0,100,100],\"scale\":1.0,\"bounds_px\":[0,0,100,100]}],\"capabilities\":{\"screen\":true}}",
+      "valid": false
+    },
+    {
+      "name": "wrong_direction_welcome_c2s",
+      "direction": "c2s",
+      "line": "{\"type\":\"welcome\",\"proto_ver\":1,\"session_id\":\"s\",\"server_manifest\":{\"actor\":{},\"roles\":{}}}",
+      "valid": false
+    },
+    {
+      "name": "missing_type",
+      "direction": "c2s",
+      "line": "{\"proto_ver\":1}",
+      "valid": false
+    },
+    {
+      "name": "empty_type",
+      "direction": "c2s",
+      "line": "{\"type\":\"\"}",
+      "valid": false
+    },
+    {
+      "name": "type_not_string",
+      "direction": "c2s",
+      "line": "{\"type\":5}",
+      "valid": false
+    },
+    {
+      "name": "unknown_type",
+      "direction": "c2s",
+      "line": "{\"type\":\"nope\"}",
+      "valid": false
+    },
+    {
+      "name": "invalid_json",
+      "direction": "c2s",
+      "line": "{not json",
+      "valid": false
+    },
+    {
+      "name": "non_object_json",
+      "direction": "c2s",
+      "line": "[1,2]",
+      "valid": false
+    },
+    {
+      "name": "empty_line",
+      "direction": "c2s",
+      "line": "   ",
+      "valid": false
+    },
+    {
+      "name": "action_missing_seq",
+      "direction": "s2c",
+      "line": "{\"type\":\"action\",\"line\":\"click 1 1\"}",
+      "valid": false
+    },
+    {
+      "name": "action_missing_line",
+      "direction": "s2c",
+      "line": "{\"type\":\"action\",\"seq\":1}",
+      "valid": false
+    },
+    {
+      "name": "action_blank_line",
+      "direction": "s2c",
+      "line": "{\"type\":\"action\",\"line\":\"   \",\"seq\":1}",
+      "valid": false
+    },
+    {
+      "name": "action_seq_zero",
+      "direction": "s2c",
+      "line": "{\"type\":\"action\",\"line\":\"click 1 1\",\"seq\":0}",
+      "valid": false
+    },
+    {
+      "name": "action_seq_float",
+      "direction": "s2c",
+      "line": "{\"type\":\"action\",\"line\":\"click 1 1\",\"seq\":1.5}",
+      "valid": false
+    },
+    {
+      "name": "status_bad_state",
+      "direction": "s2c",
+      "line": "{\"type\":\"status\",\"state\":\"bogus\"}",
+      "valid": false
+    },
+    {
+      "name": "overlay_bad_op",
+      "direction": "s2c",
+      "line": "{\"type\":\"overlay\",\"op\":\"blink\"}",
+      "valid": false
+    },
+    {
+      "name": "error_empty_code",
+      "direction": "s2c",
+      "line": "{\"type\":\"error\",\"code\":\"\",\"message\":\"x\"}",
+      "valid": false
+    },
+    {
+      "name": "error_missing_message",
+      "direction": "s2c",
+      "line": "{\"type\":\"error\",\"code\":\"x\"}",
+      "valid": false
+    },
+    {
+      "name": "pong_ts_string",
+      "direction": "s2c",
+      "line": "{\"type\":\"pong\",\"ts\":\"soon\"}",
+      "valid": false
+    },
+    {
+      "name": "stop_reason_number",
+      "direction": "c2s",
+      "line": "{\"type\":\"stop\",\"reason\":5}",
+      "valid": false
+    },
+    {
+      "name": "confirm_allow_string",
+      "direction": "c2s",
+      "line": "{\"type\":\"confirm_response\",\"request_id\":\"r1\",\"allow\":\"yes\"}",
+      "valid": false
+    },
+    {
+      "name": "audio_ul_rate_zero",
+      "direction": "c2s",
+      "line": "{\"type\":\"audio_ul\",\"ts\":1,\"pcm_b64\":\"\",\"sample_rate\":0}",
+      "valid": false
+    },
+    {
+      "name": "audio_ul_rate_float",
+      "direction": "c2s",
+      "line": "{\"type\":\"audio_ul\",\"ts\":1,\"pcm_b64\":\"\",\"sample_rate\":16000.0}",
+      "valid": false
+    },
+    {
+      "name": "text_ts_string",
+      "direction": "c2s",
+      "line": "{\"type\":\"text\",\"ts\":\"now\",\"text\":\"x\"}",
+      "valid": false
+    },
+    {
+      "name": "text_missing_text",
+      "direction": "c2s",
+      "line": "{\"type\":\"text\",\"ts\":1}",
+      "valid": false
+    },
+    {
+      "name": "text_bool_ts",
+      "direction": "c2s",
+      "line": "{\"type\":\"text\",\"ts\":true,\"text\":\"x\"}",
+      "valid": false
+    },
+    {
+      "name": "frame_tiles_bad_rect",
+      "direction": "c2s",
+      "line": "{\"type\":\"frame\",\"ts\":1,\"display_id\":\"main\",\"tiles\":[[0,0,1]]}",
+      "valid": false
+    },
+    {
+      "name": "frame_missing_display",
+      "direction": "c2s",
+      "line": "{\"type\":\"frame\",\"ts\":1}",
+      "valid": false
+    },
+    {
+      "name": "frame_empty_display",
+      "direction": "c2s",
+      "line": "{\"type\":\"frame\",\"ts\":1,\"display_id\":\"  \"}",
+      "valid": false
+    },
+    {
+      "name": "frame_keyframe_not_bool",
+      "direction": "c2s",
+      "line": "{\"type\":\"frame\",\"ts\":1,\"display_id\":\"main\",\"keyframe\":1}",
+      "valid": false
+    },
+    {
+      "name": "hello_no_displays",
+      "direction": "c2s",
+      "line": "{\"type\":\"hello\",\"proto_ver\":1,\"client_id\":\"c1\",\"platform\":\"macos\",\"displays\":[],\"capabilities\":{\"screen\":true}}",
+      "valid": false
+    },
+    {
+      "name": "hello_proto_ver_zero",
+      "direction": "c2s",
+      "line": "{\"type\":\"hello\",\"proto_ver\":0,\"client_id\":\"c1\",\"platform\":\"macos\",\"displays\":[{\"id\":\"main\",\"bounds_pt\":[0,0,100,100],\"scale\":1.0,\"bounds_px\":[0,0,100,100]}],\"capabilities\":{\"screen\":true}}",
+      "valid": false
+    },
+    {
+      "name": "hello_proto_ver_float",
+      "direction": "c2s",
+      "line": "{\"type\":\"hello\",\"proto_ver\":1.0,\"client_id\":\"c1\",\"platform\":\"macos\",\"displays\":[{\"id\":\"main\",\"bounds_pt\":[0,0,100,100],\"scale\":1.0,\"bounds_px\":[0,0,100,100]}],\"capabilities\":{\"screen\":true}}",
+      "valid": false
+    },
+    {
+      "name": "hello_empty_client_id",
+      "direction": "c2s",
+      "line": "{\"type\":\"hello\",\"proto_ver\":1,\"client_id\":\" \",\"platform\":\"macos\",\"displays\":[{\"id\":\"main\",\"bounds_pt\":[0,0,100,100],\"scale\":1.0,\"bounds_px\":[0,0,100,100]}],\"capabilities\":{\"screen\":true}}",
+      "valid": false
+    },
+    {
+      "name": "hello_empty_platform",
+      "direction": "c2s",
+      "line": "{\"type\":\"hello\",\"proto_ver\":1,\"client_id\":\"c1\",\"platform\":\"\",\"displays\":[{\"id\":\"main\",\"bounds_pt\":[0,0,100,100],\"scale\":1.0,\"bounds_px\":[0,0,100,100]}],\"capabilities\":{\"screen\":true}}",
+      "valid": false
+    },
+    {
+      "name": "hello_capability_not_bool",
+      "direction": "c2s",
+      "line": "{\"type\":\"hello\",\"proto_ver\":1,\"client_id\":\"c1\",\"platform\":\"macos\",\"displays\":[{\"id\":\"main\",\"bounds_pt\":[0,0,100,100],\"scale\":1.0,\"bounds_px\":[0,0,100,100]}],\"capabilities\":{\"screen\":\"yes\"}}",
+      "valid": false
+    },
+    {
+      "name": "hello_scale_zero",
+      "direction": "c2s",
+      "line": "{\"type\":\"hello\",\"proto_ver\":1,\"client_id\":\"c1\",\"platform\":\"macos\",\"displays\":[{\"id\":\"main\",\"bounds_pt\":[0,0,1,1],\"scale\":0,\"bounds_px\":[0,0,1,1]}],\"capabilities\":{\"screen\":true}}",
+      "valid": false
+    },
+    {
+      "name": "hello_display_id_empty",
+      "direction": "c2s",
+      "line": "{\"type\":\"hello\",\"proto_ver\":1,\"client_id\":\"c1\",\"platform\":\"macos\",\"displays\":[{\"id\":\"\",\"bounds_pt\":[0,0,1,1],\"scale\":1,\"bounds_px\":[0,0,1,1]}],\"capabilities\":{\"screen\":true}}",
+      "valid": false
+    },
+    {
+      "name": "hello_bounds_pt_len3",
+      "direction": "c2s",
+      "line": "{\"type\":\"hello\",\"proto_ver\":1,\"client_id\":\"c1\",\"platform\":\"macos\",\"displays\":[{\"id\":\"main\",\"bounds_pt\":[0,0,1],\"scale\":1,\"bounds_px\":[0,0,1,1]}],\"capabilities\":{\"screen\":true}}",
+      "valid": false
+    },
+    {
+      "name": "hello_bounds_px_string",
+      "direction": "c2s",
+      "line": "{\"type\":\"hello\",\"proto_ver\":1,\"client_id\":\"c1\",\"platform\":\"macos\",\"displays\":[{\"id\":\"main\",\"bounds_pt\":[0,0,1,1],\"scale\":1,\"bounds_px\":\"nope\"}],\"capabilities\":{\"screen\":true}}",
+      "valid": false
+    },
+    {
+      "name": "welcome_missing_session",
+      "direction": "s2c",
+      "line": "{\"type\":\"welcome\",\"proto_ver\":1,\"server_manifest\":{\"actor\":{},\"roles\":{}}}",
+      "valid": false
+    },
+    {
+      "name": "welcome_bad_manifest",
+      "direction": "s2c",
+      "line": "{\"type\":\"welcome\",\"proto_ver\":1,\"session_id\":\"s\",\"server_manifest\":{\"actor\":[],\"roles\":{}}}",
+      "valid": false
+    },
+    {
+      "name": "welcome_manifest_no_roles",
+      "direction": "s2c",
+      "line": "{\"type\":\"welcome\",\"proto_ver\":1,\"session_id\":\"s\",\"server_manifest\":{\"actor\":{}}}",
+      "valid": false
+    },
+    {
+      "name": "welcome_proto_ver_zero",
+      "direction": "s2c",
+      "line": "{\"type\":\"welcome\",\"proto_ver\":0,\"session_id\":\"s\",\"server_manifest\":{\"actor\":{},\"roles\":{}}}",
+      "valid": false
+    }
+  ]
+}

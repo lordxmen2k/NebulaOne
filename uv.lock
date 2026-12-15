@@ -1,0 +1,31 @@
+version = 1
+revision = 2
+requires-python = ">=3.12, <3.14"
+
+[manifest]
+members = [
+    "nebulaone-refclient",
+    "nebulaone-server",
+    "nebulaone-workspace",
+]
+
+[[package]]
+name = "nebulaone-refclient"
+version = "0.2.0"
+source = { editable = "client-reference" }
+dependencies = [
+    { name = "nebulaone-server" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "nebulaone-server", editable = "server" }]
+
+[[package]]
+name = "nebulaone-server"
+version = "0.2.0"
+source = { editable = "server" }
+
+[[package]]
+name = "nebulaone-workspace"
+version = "0.0.0"
+source = { virtual = "." }

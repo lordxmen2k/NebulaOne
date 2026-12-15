@@ -1,0 +1,24 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+
+# Bench output (regenerated)
+runs/*
+!runs/.gitkeep
+
+# Model weights live outside the repo (G:\NebulaOne\models)
+models/*
+!models/README.md
+
+# Swift Package Manager
+.build/
+.swiftpm/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
