@@ -82,5 +82,9 @@ On the Mac (macOS 26, Xcode 26 / Swift 6.2 toolchain) run the same commands in
 
 - Overlay, `CGEvent` execution, input preemption, TTS/ASR (M3/M5)
 - Network transport, pairing, TLS, reconnect (M4) — the protocol codec and
-  `hello` manifest are ready, but nothing opens a socket yet
+  `hello` manifest are ready, but nothing opens a socket yet. When M4 lands,
+  the app will connect to `ws://<server-ip>:8765` (loopback by default on the
+  server; see `../QUICKSTART.md` for exposing the server to another machine).
+  Until then, remote connections are made with the Python reference client
+  (`../client-reference/README.md`).
 - Menu-bar app / onboarding UI (M3/M7)

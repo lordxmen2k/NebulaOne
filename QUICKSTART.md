@@ -93,14 +93,50 @@ LATENCY p50=...ms p95=...ms steps=N
 RESULT ok=True steps=N
 ```
 
-If you started the server with `--port 0`, use the port from its banner. If the
-server is on another machine on your trusted network, the client's `--host`
-must point at it and the server's bind host must be changed explicitly
-(see the security note above).
+If you started the server with `--port 0`, use the port from its banner.
 
 Exit codes: `0` verified success, `1` protocol/server/connection/timeout error
 (`unknown_goal`, `actor_error`, `model_error`, `connection_failed`, ...), `2`
 unknown task id.
+
+### Connect to a server on another machine
+
+The server binds `127.0.0.1` by default, so a remote client cannot reach it
+until you expose it explicitly. The server machine keeps Ollama and the model;
+the client machine only needs this repo and uv.
+
+1. **Server machine** — bind a reachable interface and note the banner:
+   ```powershell
+   uv run nebulaone-server serve --actor llm --host 0.0.0.0 --port 8765
+   # banner: NebulaOne server listening on ws://0.0.0.0:8765 ...
+   ```
+   Open the port in the firewall (admin PowerShell, Private profile):
+   ```powershell
+   New-NetFirewallRule -DisplayName "NebulaOne WS 8765" -Direction Inbound -Protocol TCP -LocalPort 8765 -Profile Private -Action Allow
+   ```
+   Find the server's LAN IP (ignore WSL/Hyper-V/VPN adapters):
+   ```powershell
+   Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object InterfaceAlias,IPAddress
+   ```
+   `--transport both --port 8765` puts WebSocket on `8766`; open that port too.
+
+2. **Client machine** — point `--host` at the server's LAN IP:
+   ```powershell
+   git clone https://github.com/lordxmen2k/NebulaOne.git
+   cd NebulaOne
+   uv sync --all-packages
+   uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello
+   ```
+   Add `--transport tcp` only if the server runs `--transport tcp`. The client
+   does not need Ollama, the model, or `nebulaone-server` on its machine.
+
+**Security note:** there is no TLS, pairing or authentication yet; anyone who
+can reach the exposed port can submit goals to the server. Keep it to a trusted
+LAN until M4 adds TLS/pairing. The actor also operates the server's virtual
+desktop today, not the remote client's screen (M3/M4 bring macOS capture and
+execution).
+
+Full client options: [`client-reference/README.md`](client-reference/README.md).
 
 ## 5. Stop
 

@@ -160,6 +160,8 @@ uv run nebulaone-refclient --port 8765 --task toggle_dark --transport tcp
 
 Options: `--host` (default `127.0.0.1`), `--port` (default `8765`), `--transport ws|tcp` (default `ws`), `--task <id>` or `--goal <text>`, `--json`, `--timeout` (default 10 s). Human output ends with `LATENCY p50=... p95=... steps=N` and `RESULT ok=... steps=...`; `--json` includes `transport`, `actions`, `statuses`, `step_ms` (arrival interval per streamed action line) and `latency` (`p50`, `p95`, `n`). Exit codes: 0 verified success, 1 protocol/server/connection/timeout error (`unknown_goal`, `actor_error`, `model_error`, `connection_failed`, ...), 2 unknown task id.
 
+**Connecting to a server on another machine:** the server binds loopback by default. Start it with `--host 0.0.0.0` (after allowing inbound TCP 8765 in the server firewall), then point the reference client at the server's LAN IP with `--host <server-ip>` (e.g. `uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello`). Ollama and the model stay on the server; the client machine only needs the repo and uv. Step-by-step instructions, firewall rule, and the no-TLS caveat are in [`QUICKSTART.md`](QUICKSTART.md) and [`client-reference/README.md`](client-reference/README.md).
+
 Live M2 result over WebSocket (`runs/m2_refclient.json`): 5/5 tasks, 21 steps, step latency p50 209.1 ms, p95 248.2 ms, max 272.3 ms.
 
 ## Repo layout
