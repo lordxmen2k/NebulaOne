@@ -147,9 +147,22 @@ each executed action; the server actor plans from that observation and waits
 for the next frame (`--observation-timeout` on `serve`, default 10 s) before the
 following step.
 
+The observer only reads the **frontmost app**. Started from a terminal, that is
+the terminal — so the model receives the terminal window's elements, and a goal
+like "click Save" has no matching element. To drive another app, start the
+client after a short delay and switch to the target app in the meantime:
+
 ```bash
-uv run nebulaone-refclient --host 192.168.68.68 --port 8765 \
-  --goal "Click the Save button." --observe --execute
+(sleep 4; uv run nebulaone-refclient --host 192.168.68.68 --port 8765 \
+  --goal 'Type "Hello, Nebula" into the focused document.' --observe --execute) &
+# within 4 seconds click the target app (e.g. a TextEdit document)
+```
+
+Print the raw observation the server would receive (useful to see which
+elements and names exist before writing a goal):
+
+```bash
+uv run python -c "import json; from nebulaone_refclient.observer import make_observer; print(json.dumps(make_observer().observe(), indent=2))"
 ```
 
 - **Permissions:** grant your terminal app **Automation → System Events**

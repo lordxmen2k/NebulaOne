@@ -230,11 +230,26 @@ frontmost app's windows and UI elements through System Events and sends them as
 `frame.observation`; the server actor plans from that observation and waits for
 a fresh frame after every action.
 
+The observer reads the **frontmost app** only. When you start the client from a
+terminal, the terminal itself is frontmost, so the model sees the terminal
+window (no "Save button" exists there unless an app with one is in front). To
+drive another app, let the client start after you switch to it:
+
 ```bash
-uv run nebulaone-refclient --host 192.168.68.68 --port 8765 \
-  --goal "Click the Save button." --observe --execute
+(sleep 4; uv run nebulaone-refclient --host 192.168.68.68 --port 8765 \
+  --goal 'Type "Hello, Nebula" into the focused document.' --observe --execute) &
+# within 4 seconds click the target app (e.g. a TextEdit document)
 ```
 
+To see exactly what the server receives, print the observation:
+
+```bash
+uv run python -c "import json; from nebulaone_refclient.observer import make_observer; print(json.dumps(make_observer().observe(), indent=2))"
+```
+
+- Write the goal around elements that observation actually lists (role + name,
+  one accessibility level under the front window); a goal naming a control that
+  is absent gives the model nothing to match.
 - Grant your terminal **Automation → System Events** (for `--observe`) and
   **Accessibility** (for `--execute`): System Settings → Privacy & Security →
   Automation / Accessibility, then restart the terminal. Missing permission
