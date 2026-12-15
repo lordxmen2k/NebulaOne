@@ -138,6 +138,40 @@ uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello -
   a development/demo switch for exercising the input path; real screen
   understanding (Mac frames → server, Swift executor) lands in M3/M4.
 
+## Real-screen loop (`--observe`, macOS only)
+
+Without `--observe` the server plans against its own virtual desktop. With
+`--observe` the client sends a live accessibility observation of this Mac in a
+`frame` message (`observation: {state, a11y}`) before the goal and again after
+each executed action; the server actor plans from that observation and waits
+for the next frame (`--observation-timeout` on `serve`, default 10 s) before the
+following step.
+
+```bash
+uv run nebulaone-refclient --host 192.168.68.68 --port 8765 \
+  --goal "Click the Save button." --observe --execute
+```
+
+- **Permissions:** grant your terminal app **Automation → System Events**
+  (so `osascript` can query the UI) and **Accessibility** (for `--execute`): both
+  under System Settings → Privacy & Security. `--observe` alone only reads the
+  screen; `--execute` applies the actions. Without permission the client exits
+  `3` with an `--observe unavailable` / `--execute unavailable` message.
+- **What is observed:** frontmost app name, focused element role (`text_focus`
+  is true when the focused element is a text field/area), all windows of the
+  frontmost app, and the direct UI elements of the front window (buttons, text
+  areas, fields, checkboxes, popups, ...), each with a click-ready normalized
+  center coordinate. No pixels/screenshots are read.
+- **What the server returns:** actions planned against that observation
+  (`task: null, verified: null` in `status.usage`). The client reports success
+  (`RESULT ok=True`) when the stream ends idle without errors.
+- **Caveats:** the observer is one accessibility level deep under the front
+  window and is a snapshot; the AppleScript bridge has not been verified on Mac
+  hardware in this repo's test setup (its output parser and the loop are unit
+  tested, and a synthetic observation was verified against the real model). There
+  is no confirmation/safety gate yet — keep goals short and watch the screen.
+  `stop`/Ctrl+C cancels the goal on the server.
+
 ## Options
 
 | Option | Default | Meaning |
@@ -150,6 +184,7 @@ uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello -
 | `--json` | off | print the JSON report (`transport`, `actions`, `statuses`, `executed`, `step_ms`, `latency`) |
 | `--timeout` | `10` | connection and response timeout in seconds |
 | `--execute` | off | apply received actions to this Mac's screen (macOS CoreGraphics; needs Accessibility permission; exit 3 if unavailable) |
+| `--observe` | off | send real-screen observations from macOS System Events in `frame.observation` so the server plans against the live screen (needs Automation/Accessibility permission; exit 3 if unavailable) |
 
 ## Output and exit codes
 
@@ -160,10 +195,11 @@ LATENCY p50=...ms p95=...ms steps=N
 RESULT ok=True steps=N
 ```
 
-Exit codes: `0` verified success, `1` protocol/server/connection/timeout error
-or an action execution error (`unknown_goal`, `actor_error`, `model_error`,
-`connection_failed`, ...), `2` unknown task id, `3` `--execute` unavailable
-(non-macOS or Accessibility permission not granted).
+Exit codes: `0` verified success (or remote-screen idle success), `1`
+protocol/server/connection/timeout error or an action execution / observer error
+(`unknown_goal`, `actor_error`, `model_error`, `observation_timeout`,
+`observer_error`, `connection_failed`, ...), `2` unknown task id, `3`
+`--execute` or `--observe` unavailable (non-macOS or permission not granted).
 
 ## Troubleshooting
 
@@ -190,6 +226,13 @@ or an action execution error (`unknown_goal`, `actor_error`, `model_error`,
   Accessibility (and Input Monitoring), restart the terminal, and retry. On
   Windows/Linux `--execute` is not implemented and exits 3 without touching
   the screen.
+- **`--observe unavailable: ...`**: `--observe` is macOS-only; on macOS grant
+  Automation → System Events (and Accessibility) to your terminal in System
+  Settings → Privacy & Security, restart the terminal, and retry.
+- **`observation_timeout`**: the server asked for the next observation frame
+  and the client did not send one within `--observation-timeout` on `serve`
+  (default 10 s). The observer may be blocked on a permission prompt or the
+  client was interrupted.
 - **Timeout after connecting**: the server is warming the model up; the first
   request on a cold model can take longer than a warm one.
 

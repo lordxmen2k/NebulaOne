@@ -194,10 +194,11 @@ RESULT ok=True steps=N
 Task ids: `notes_hello`, `toggle_dark`, `files_select`, `notes_and_dark`,
 `dark_mode_roundtrip` (`uv run nebulaone-server tasks` lists them).
 
-Exit codes: `0` verified success, `1` protocol/server/connection/timeout error
-or an action execution error (`unknown_goal`, `actor_error`, `model_error`,
-`connection_failed`, ...), `2` unknown task id, `3` `--execute` unavailable
-(non-macOS or missing Accessibility permission).
+Exit codes: `0` verified success (or remote-screen idle success), `1`
+protocol/server/connection/timeout error or an action execution / observer error
+(`unknown_goal`, `actor_error`, `model_error`, `observation_timeout`,
+`observer_error`, `connection_failed`, ...), `2` unknown task id, `3`
+`--execute` or `--observe` unavailable (non-macOS or missing permission).
 
 ### Apply the actions to this Mac's screen (`--execute`, macOS only)
 
@@ -220,6 +221,37 @@ uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello -
   run as your screen changes. A `WARNING: --execute ...` line is printed on
   stderr when the mode starts. `--execute` lets you see the real input path
   work; true screen understanding and the Swift client executor land in M3/M4.
+
+### Real-screen loop (`--observe --execute`, macOS only)
+
+The `--execute` mode above replays the server's *virtual-desktop* coordinates.
+For a loop over the **real** Mac screen, add `--observe`: the client reads the
+frontmost app's windows and UI elements through System Events and sends them as
+`frame.observation`; the server actor plans from that observation and waits for
+a fresh frame after every action.
+
+```bash
+uv run nebulaone-refclient --host 192.168.68.68 --port 8765 \
+  --goal "Click the Save button." --observe --execute
+```
+
+- Grant your terminal **Automation → System Events** (for `--observe`) and
+  **Accessibility** (for `--execute`): System Settings → Privacy & Security →
+  Automation / Accessibility, then restart the terminal. Missing permission
+  exits `3` (`--observe unavailable` / `--execute unavailable`).
+- `--observe` without `--execute` only reports what the server would do
+  (actions printed, screen untouched).
+- Observation scope: frontmost app, windows, focused role (`text_focus`), and
+  direct UI elements of the front window with click-ready coordinates — a
+  snapshot, not pixels. The AppleScript observer has not been verified on Mac
+  hardware yet in this repo's test setup; the parser and loop are tested and a
+  synthetic observation was verified with the real model.
+- Server option `--observation-timeout` (default 10 s) bounds how long it waits
+  for the client's next observation frame; exceeding it returns
+  `error observation_timeout`. Usage is reported as
+  `{task: null, verified: null}` for remote-screen goals.
+- No confirmation/safety gate exists yet — keep goals small and watch the
+  screen.
 
 Full client options: [`client-reference/README.md`](client-reference/README.md).
 

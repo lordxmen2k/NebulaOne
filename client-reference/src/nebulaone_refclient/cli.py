@@ -18,6 +18,7 @@ import sys
 import time
 
 from nebulaone_refclient.executor import ActionExecutor, ExecutorError, make_driver
+from nebulaone_refclient.observer import ObserverError, make_observer
 from nebulaone_server.bench import percentile
 from nebulaone_server.protocol import (
     NDJSONDecoder,
@@ -27,6 +28,16 @@ from nebulaone_server.protocol import (
 )
 from nebulaone_server.virtual_desktop import build_tasks
 from nebulaone_server.ws import WebSocketError, ws_connect
+
+
+def frame_message(observation: dict, display_id: str = "main") -> dict:
+    """Client->server screen frame carrying a real-screen observation."""
+    return {
+        "type": "frame",
+        "ts": round(time.time(), 3),
+        "display_id": display_id,
+        "observation": observation,
+    }
 
 
 def hello_message(client_id: str = "refclient") -> dict:
@@ -131,11 +142,15 @@ async def run(
     timeout: float = 10.0,
     transport: str = "tcp",
     executor: ActionExecutor | None = None,
+    observer=None,
 ) -> dict:
     """Connect, greet, send one text goal, and collect messages until a terminal status.
 
     If ``executor`` is given, every streamed action line is also executed locally
     as soon as it arrives; execution results are recorded in ``executed``.
+    If ``observer`` is given (an object with ``observe() -> dict``), the client
+    sends a ``frame`` with that real-screen observation before the goal and
+    after every executed action, driving the server's remote-screen loop.
     """
     result: dict = {
         "transport": transport,
@@ -143,6 +158,7 @@ async def run(
         "actions": [],
         "statuses": [],
         "executed": [],
+        "observations": 0,
         "error": None,
         "final_status": None,
         "ok": False,
@@ -172,6 +188,18 @@ async def run(
                 result["error"] = msg
                 return result
 
+        if observer is not None:
+            try:
+                await conn.send(frame_message(observer.observe()))
+                result["observations"] += 1
+            except Exception as exc:
+                result["error"] = {
+                    "type": "error",
+                    "code": "observer_error",
+                    "message": f"{type(exc).__name__}: {exc}",
+                }
+                return result
+
         await conn.send({"type": "text", "ts": round(time.time(), 3), "text": goal})
         last = time.perf_counter()
         while True:
@@ -190,6 +218,17 @@ async def run(
                         entry["ok"] = False
                         entry["error"] = f"{type(exc).__name__}: {exc}"
                     result["executed"].append(entry)
+                if observer is not None and msg["line"].strip() != "done":
+                    try:
+                        await conn.send(frame_message(observer.observe()))
+                        result["observations"] += 1
+                    except Exception as exc:
+                        result["error"] = {
+                            "type": "error",
+                            "code": "observer_error",
+                            "message": f"{type(exc).__name__}: {exc}",
+                        }
+                        break
             elif mtype == "status":
                 result["statuses"].append(msg)
                 if msg["state"] in ("idle", "stopped", "paused"):
@@ -200,11 +239,12 @@ async def run(
                 break
 
         final = result["final_status"]
+        verified = final.get("usage", {}).get("verified") if final is not None else None
         result["ok"] = bool(
             result["error"] is None
             and final is not None
             and final["state"] == "idle"
-            and final.get("usage", {}).get("verified") is True
+            and (verified is True or (observer is not None and verified is None))
         )
         return result
     except _ConnectionClosed:
@@ -252,6 +292,13 @@ def main(argv: list[str] | None = None) -> int:
         help="apply received action lines to this Mac's screen (macOS/CoreGraphics; "
         "requires Accessibility permission)",
     )
+    parser.add_argument(
+        "--observe",
+        action="store_true",
+        help="send real-screen observations from macOS System Events (frontmost app, "
+        "windows, UI elements) so the server plans against the actual screen; "
+        "requires Automation/Accessibility permission",
+    )
     args = parser.parse_args(argv)
 
     goal = args.goal
@@ -272,13 +319,29 @@ def main(argv: list[str] | None = None) -> int:
         except ExecutorError as exc:
             print(f"--execute unavailable: {exc}", file=sys.stderr)
             return 3
-        print(
-            "WARNING: --execute applies the server's action lines to your real screen. "
-            "The server's actor observes its virtual desktop, not this Mac, so the "
-            "coordinates are simulated and can hit arbitrary windows or launch apps. "
-            "Stop with Ctrl+C.",
-            file=sys.stderr,
-        )
+        if args.observe:
+            print(
+                "WARNING: --execute applies the server's action lines to your real screen. "
+                "With --observe the coordinates come from this Mac's live accessibility "
+                "snapshot, but the model can still be wrong; stop with Ctrl+C.",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                "WARNING: --execute applies the server's action lines to your real screen. "
+                "The server's actor observes its virtual desktop, not this Mac, so the "
+                "coordinates are simulated and can hit arbitrary windows or launch apps. "
+                "Stop with Ctrl+C.",
+                file=sys.stderr,
+            )
+
+    observer = None
+    if args.observe:
+        try:
+            observer = make_observer()
+        except ObserverError as exc:
+            print(f"--observe unavailable: {exc}", file=sys.stderr)
+            return 3
 
     result = asyncio.run(
         run(
@@ -288,6 +351,7 @@ def main(argv: list[str] | None = None) -> int:
             timeout=args.timeout,
             transport=args.transport,
             executor=executor,
+            observer=observer,
         )
     )
     execution_failed = any(not entry["ok"] for entry in result.get("executed", []))

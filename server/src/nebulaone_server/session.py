@@ -40,8 +40,11 @@ def _now() -> float:
 
 
 def _state_summary(snapshot: dict) -> str:
-    state = {key: snapshot[key] for key in STATE_FIELDS if key in snapshot}
-    return json.dumps(state, separators=(",", ":"), ensure_ascii=False)
+    if isinstance(snapshot.get("state"), dict):
+        state = snapshot["state"]
+    else:
+        state = {key: snapshot[key] for key in STATE_FIELDS if key in snapshot}
+    return json.dumps(state, separators=(",", ":"), ensure_ascii=False, default=str)
 
 
 def _short(text: str, limit: int = 160) -> str:
@@ -72,12 +75,16 @@ class NebulaSession:
         max_steps: int = DEFAULT_MAX_STEPS,
         session_id: str | None = None,
         log: LogFn | None = None,
+        observation_timeout: float = 10.0,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be >= 1")
+        if observation_timeout <= 0:
+            raise ValueError("observation_timeout must be > 0")
         self.tasks = list(tasks) if tasks is not None else build_tasks()
         self.actor = actor if actor is not None else ScriptedActor(self.tasks)
         self.max_steps = max_steps
+        self.observation_timeout = float(observation_timeout)
         self.session_id = session_id or uuid.uuid4().hex[:12]
         self.log = log
         self.desktop = VirtualDesktop()
@@ -85,6 +92,9 @@ class NebulaSession:
         self._send = None
         self._active: asyncio.Task | None = None
         self._cancel_state = "paused"
+        self.remote_observation: dict | None = None
+        self._obs_count = 0
+        self._obs_event = asyncio.Event()
 
     def _log(self, message: str) -> None:
         if self.log is None:
@@ -183,8 +193,23 @@ class NebulaSession:
             await self._cancel_active("paused")
         elif mtype == "stop":
             await self._cancel_active("stopped")
-        elif mtype in ("confirm_response", "frame", "audio_ul"):
-            # M2: no pending confirmations and no client frames consumed yet; accepted and ignored.
+        elif mtype == "frame":
+            observation = msg.get("observation")
+            if isinstance(observation, dict):
+                self.remote_observation = observation
+                self._obs_count += 1
+                self._obs_event.set()
+                elements = observation.get("a11y")
+                if not isinstance(elements, list):
+                    elements = observation.get("elements")
+                count = len(elements) if isinstance(elements, list) else 0
+                self._log(
+                    f"frame session={self.session_id} observation elements={count} "
+                    f"state={_state_summary(observation)}"
+                )
+            return True
+        elif mtype in ("confirm_response", "audio_ul"):
+            # M2: no pending confirmations and no client audio consumed yet; accepted and ignored.
             return True
         else:
             self._log(f"error session={self.session_id} code=unsupported_message type={mtype!r}")
@@ -220,6 +245,25 @@ class NebulaSession:
             except (asyncio.CancelledError, Exception):
                 pass
 
+    async def _wait_for_observation(self, after: int) -> bool:
+        """Wait until a client observation frame newer than ``after`` arrives."""
+        if self._obs_count > after:
+            return True
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + self.observation_timeout
+        while self._obs_count <= after:
+            remaining = deadline - loop.time()
+            if remaining <= 0:
+                return self._obs_count > after
+            self._obs_event.clear()
+            if self._obs_count > after:
+                return True
+            try:
+                await asyncio.wait_for(self._obs_event.wait(), remaining)
+            except asyncio.TimeoutError:
+                return self._obs_count > after
+        return True
+
     async def _run_goal(self, goal: str) -> None:
         try:
             episode = self.actor.begin(goal)
@@ -227,10 +271,16 @@ class NebulaSession:
             self._log(f"error session={self.session_id} code=unknown_goal: {exc}")
             await self._emit({"type": "error", "code": "unknown_goal", "message": str(exc)})
             return
-        task = self.actor.known_task(goal)
+        # Remote-screen mode: if the client has sent an observation frame, the
+        # actor plans against that real-screen observation and the session waits
+        # for a fresh frame after every action instead of mutating the virtual
+        # desktop. Without observations the virtual desktop path is unchanged.
+        remote = self.remote_observation is not None
+        task = None if remote else self.actor.known_task(goal)
+        task_label = task.id if task is not None else ("remote-screen" if remote else "free-form")
         self._log(
             f"goal start session={self.session_id} "
-            f"task={task.id if task is not None else 'free-form'} max_steps={self.max_steps}"
+            f"task={task_label} max_steps={self.max_steps}"
         )
         await self._emit({"type": "status", "state": "acting", "model": self.actor.model})
         seq = 0
@@ -238,7 +288,12 @@ class NebulaSession:
         try:
             for _ in range(self.max_steps):
                 await asyncio.sleep(0)
-                snapshot = self.desktop.snapshot()
+                if remote:
+                    snapshot = self.remote_observation
+                    seen = self._obs_count
+                else:
+                    snapshot = self.desktop.snapshot()
+                    seen = 0
                 self._log(
                     f"step {seq + 1} observe session={self.session_id} "
                     f"state={_state_summary(snapshot)}"
@@ -253,7 +308,8 @@ class NebulaSession:
                     break
                 seq += 1
                 action = parse_action(line)
-                self.desktop.apply(action)
+                if not remote:
+                    self.desktop.apply(action)
                 self._log(
                     f"step {seq} action session={self.session_id}: {line} "
                     f"(infer {elapsed_ms:.1f} ms)"
@@ -262,6 +318,22 @@ class NebulaSession:
                 if action["verb"] == "done":
                     hit_limit = False
                     break
+                if remote and not await self._wait_for_observation(seen):
+                    self._log(
+                        f"error session={self.session_id} code=observation_timeout: "
+                        f"no observation frame within {self.observation_timeout}s"
+                    )
+                    await self._emit(
+                        {
+                            "type": "error",
+                            "code": "observation_timeout",
+                            "message": (
+                                f"client sent no observation frame within "
+                                f"{self.observation_timeout}s"
+                            ),
+                        }
+                    )
+                    return
             if hit_limit:
                 self._log(
                     f"error session={self.session_id} code=step_limit: "

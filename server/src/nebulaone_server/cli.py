@@ -153,7 +153,13 @@ async def _serve(args: argparse.Namespace) -> int:
     if args.transport in ("tcp", "both"):
         servers.append(
             NebulaServer(
-                args.host, args.port, tasks, actor, max_steps=args.max_steps, log=log
+                args.host,
+                args.port,
+                tasks,
+                actor,
+                max_steps=args.max_steps,
+                log=log,
+                observation_timeout=args.observation_timeout,
             )
         )
     if args.transport in ("ws", "both"):
@@ -166,7 +172,13 @@ async def _serve(args: argparse.Namespace) -> int:
                 ws_port = args.port + 1 if args.port != 0 else 0
         servers.append(
             WebSocketServer(
-                args.host, ws_port, tasks, actor, max_steps=args.max_steps, log=log
+                args.host,
+                ws_port,
+                tasks,
+                actor,
+                max_steps=args.max_steps,
+                log=log,
+                observation_timeout=args.observation_timeout,
             )
         )
 
@@ -247,6 +259,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_serve.add_argument(
         "--max-steps", type=int, default=20, help="maximum action lines per goal (default: 20)"
+    )
+    p_serve.add_argument(
+        "--observation-timeout",
+        type=float,
+        default=10.0,
+        help="seconds to wait for the client's next observation frame in remote-screen mode (default: 10)",
     )
     p_serve.add_argument(
         "--quiet",

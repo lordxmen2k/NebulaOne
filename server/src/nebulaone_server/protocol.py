@@ -89,6 +89,7 @@ _SPECS: dict[str, dict[str, str]] = {
         "keyframe?": "bool",
         "tiles?": "list",
         "image_b64?": "str",
+        "observation?": "dict",
     },
     "audio_ul": {"ts": "num", "pcm_b64": "str", "sample_rate": "int"},
     "text": {"ts": "num", "text": "str"},

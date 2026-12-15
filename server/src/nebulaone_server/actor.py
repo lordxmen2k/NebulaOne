@@ -51,14 +51,29 @@ CORRECTIVE_PROMPT = (
 
 
 def build_observation(goal: str, observation: dict, first: bool) -> str:
-    """Render the goal (first turn only), state and clickable elements as prompt text."""
+    """Render the goal (first turn only), state and clickable elements as prompt text.
+
+    Works for both the server's virtual-desktop snapshot (state fields at the
+    top level, elements under ``a11y``) and a client-supplied real-screen
+    observation (``{"state": {...}, "a11y"|"elements": [...]}``).
+    """
     lines: list[str] = []
     if first:
         lines.append(f"Goal: {goal.strip()}")
-    state = {field: observation.get(field) for field in STATE_FIELDS}
+    if isinstance(observation.get("state"), dict):
+        state = observation["state"]
+    else:
+        state = {field: observation.get(field) for field in STATE_FIELDS}
     lines.append("State: " + json.dumps(state))
     lines.append("Elements:")
-    for element in observation.get("a11y", []):
+    elements = observation.get("a11y")
+    if not isinstance(elements, list):
+        elements = observation.get("elements")
+    if not isinstance(elements, list):
+        elements = []
+    for element in elements:
+        if not isinstance(element, dict):
+            continue
         role = element.get("role", "element")
         name = element.get("name", "")
         norm = element.get("norm")

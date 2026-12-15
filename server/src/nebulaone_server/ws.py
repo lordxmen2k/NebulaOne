@@ -371,15 +371,19 @@ class WebSocketServer:
         max_steps: int = DEFAULT_MAX_STEPS,
         max_payload: int = MAX_PAYLOAD_BYTES,
         log=None,
+        observation_timeout: float = 10.0,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be >= 1")
+        if observation_timeout <= 0:
+            raise ValueError("observation_timeout must be > 0")
         self.host = host
         self.port = port
         self.tasks = list(tasks) if tasks is not None else build_tasks()
         self.actor = actor if actor is not None else ScriptedActor(self.tasks)
         self.max_steps = max_steps
         self.max_payload = max_payload
+        self.observation_timeout = float(observation_timeout)
         self.log = log
         self._server: asyncio.AbstractServer | None = None
         self._sessions: set[NebulaSession] = set()
@@ -454,7 +458,11 @@ class WebSocketServer:
         self._connections.add(conn)
         peer = writer.get_extra_info("peername")
         session = NebulaSession(
-            self.actor, self.tasks, max_steps=self.max_steps, log=self.log
+            self.actor,
+            self.tasks,
+            max_steps=self.max_steps,
+            log=self.log,
+            observation_timeout=self.observation_timeout,
         )
         self._sessions.add(session)
         self._log(f"client connected from {peer} session={session.session_id} (ws)")
