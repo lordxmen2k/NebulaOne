@@ -1,13 +1,14 @@
 # NebulaOne Quick Start
 
-Start the server on the Windows GPU box, then connect a client over WebSocket.
+Start the server on the Windows GPU box, then connect a client over WebSocket —
+either on the same machine or from another machine on your network.
 
 > **Client status:** the only client that opens a network connection today is the
 > Python reference client (`nebulaone-refclient`). The macOS Swift package
 > (`client-macos/`) builds and tests its capture/protocol core, but its network
 > transport is Milestone 4 and it cannot connect yet.
 
-## 1. Prerequisites
+## 1. Prerequisites (server machine)
 
 - [uv](https://docs.astral.sh/uv/) on `PATH`
 - **Ollama 0.32.4+** with the L1 model (skip if you only want the offline scripted actor):
@@ -40,13 +41,16 @@ message telling you what to pull; it does not start Ollama for you.
 From `G:\Projects\NebulaOne`:
 
 ```powershell
-# With the local model (default: ws://127.0.0.1:8765)
+# With the local model (default: ws://127.0.0.1:8765, same machine only)
 uv run nebulaone-server serve --actor llm
 
 # With a dedicated Ollama endpoint / different model
 uv run nebulaone-server serve --actor llm `
   --ollama-url http://127.0.0.1:11434 `
   --model qwen3:4b-instruct-2507-q4_K_M
+
+# Expose to another machine on your LAN (see Step 4b)
+uv run nebulaone-server serve --actor llm --host 0.0.0.0 --port 8765
 
 # Deterministic offline demo, no model or Ollama needed
 uv run nebulaone-server serve --actor scripted
@@ -62,10 +66,18 @@ Options: `--port 8765` (default), `--port 0` picks a free port and prints it in
 the banner, `--host 127.0.0.1` (default; loopback only), `--transport ws`
 (default) or `tcp` or `both`, `--max-steps 20`.
 
-**Security note:** there is no TLS, pairing or authentication yet. Keep the
-bind host on `127.0.0.1`. Do not bind a LAN or public interface until M4.
+**Security note:** there is no TLS, pairing or authentication yet. The default
+bind host is `127.0.0.1` (same machine only). If you bind `0.0.0.0` so another
+machine can connect (Step 4b), do it only on a trusted LAN — anyone who can
+reach the port can submit goals to the server. Keep the port closed to the
+internet until M4 adds TLS/pairing.
 
 ## 4. Connect a client
+
+The client machine (same or remote) needs only this repo and uv — not Ollama,
+not the model, and not `nebulaone-server`. The model stays on the server.
+
+### 4a. Client on the same machine
 
 In a second terminal, from the repo root:
 
@@ -83,58 +95,69 @@ uv run nebulaone-refclient --port 8765 --task notes_hello --json
 uv run nebulaone-refclient --port 8765 --task toggle_dark --transport tcp
 ```
 
-Task ids: `notes_hello`, `toggle_dark`, `files_select`, `notes_and_dark`,
-`dark_mode_roundtrip` (`uv run nebulaone-server tasks` lists them).
-
-Expected human output ends with:
-
-```
-LATENCY p50=...ms p95=...ms steps=N
-RESULT ok=True steps=N
-```
-
 If you started the server with `--port 0`, use the port from its banner.
 
-Exit codes: `0` verified success, `1` protocol/server/connection/timeout error
-(`unknown_goal`, `actor_error`, `model_error`, `connection_failed`, ...), `2`
-unknown task id.
-
-### Connect to a server on another machine
+### 4b. Client on another machine (remote server)
 
 The server binds `127.0.0.1` by default, so a remote client cannot reach it
-until you expose it explicitly. The server machine keeps Ollama and the model;
-the client machine only needs this repo and uv.
+until you expose it explicitly.
 
-1. **Server machine** — bind a reachable interface and note the banner:
+**On the server machine:**
+
+1. Start the server bound to a reachable interface and note the banner:
    ```powershell
    uv run nebulaone-server serve --actor llm --host 0.0.0.0 --port 8765
    # banner: NebulaOne server listening on ws://0.0.0.0:8765 ...
    ```
-   Open the port in the firewall (admin PowerShell, Private profile):
+2. Open the port in the firewall (admin PowerShell, Private network profile):
    ```powershell
    New-NetFirewallRule -DisplayName "NebulaOne WS 8765" -Direction Inbound -Protocol TCP -LocalPort 8765 -Profile Private -Action Allow
    ```
-   Find the server's LAN IP (ignore WSL/Hyper-V/VPN adapters):
+   `--transport both --port 8765` puts WebSocket on `8766`; open that port too.
+3. Find the server's LAN IPv4 address (use the physical LAN adapter, not
+   WSL/Hyper-V or VPN adapters):
    ```powershell
    Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object InterfaceAlias,IPAddress
    ```
-   `--transport both --port 8765` puts WebSocket on `8766`; open that port too.
 
-2. **Client machine** — point `--host` at the server's LAN IP:
-   ```powershell
-   git clone https://github.com/lordxmen2k/NebulaOne.git
-   cd NebulaOne
-   uv sync --all-packages
-   uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello
-   ```
-   Add `--transport tcp` only if the server runs `--transport tcp`. The client
-   does not need Ollama, the model, or `nebulaone-server` on its machine.
+**On the client machine:**
+
+```powershell
+git clone https://github.com/lordxmen2k/NebulaOne.git
+cd NebulaOne
+uv sync --all-packages
+
+# --host = the server's LAN IP from the step above
+uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello
+
+# Free-form goal against the server's LLM actor
+uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --goal "Open Notes and type 'Hi'."
+```
+
+Add `--transport tcp` only if the server runs `--transport tcp` (both default to
+WebSocket). If the server used `--port 0`, read the actual port from its banner.
 
 **Security note:** there is no TLS, pairing or authentication yet; anyone who
 can reach the exposed port can submit goals to the server. Keep it to a trusted
 LAN until M4 adds TLS/pairing. The actor also operates the server's virtual
 desktop today, not the remote client's screen (M3/M4 bring macOS capture and
 execution).
+
+### Expected output
+
+Human output ends with:
+
+```
+LATENCY p50=...ms p95=...ms steps=N
+RESULT ok=True steps=N
+```
+
+Task ids: `notes_hello`, `toggle_dark`, `files_select`, `notes_and_dark`,
+`dark_mode_roundtrip` (`uv run nebulaone-server tasks` lists them).
+
+Exit codes: `0` verified success, `1` protocol/server/connection/timeout error
+(`unknown_goal`, `actor_error`, `model_error`, `connection_failed`, ...), `2`
+unknown task id.
 
 Full client options: [`client-reference/README.md`](client-reference/README.md).
 
@@ -153,8 +176,12 @@ ollama stop qwen3:4b-instruct-2507-q4_K_M
   or pass the correct `--ollama-url` (or `NEBULAONE_OLLAMA_URL`).
 - **Port 8765 already in use:** the server fails to bind. Pick another port or
   use `--port 0` and read the banner for the bound port.
-- **`connection_failed`:** the server is not running, or client and server
-  transports do not match (`ws` vs `tcp`).
+- **`connection_failed` from a remote client:** the server is still bound to
+  `127.0.0.1` (restart it with `--host 0.0.0.0`), the firewall is blocking the
+  port, `--host`/`--port` don't match the server's LAN IP/banner, or the
+  transport differs (`ws` vs `tcp`).
+- **`connection_failed` on the same machine:** the server is not running, or
+  client and server transports do not match (`ws` vs `tcp`).
 - **`unknown_goal`:** the `--task` id does not exist, or a free-form `--goal`
   (one that is not exactly a scripted task's goal text) was sent to
   `--actor scripted`. Use `--actor llm` for free-form goals.
