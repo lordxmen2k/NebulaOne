@@ -47,20 +47,24 @@ reach it until the server side is explicitly exposed on the network.
    ```powershell
    uv run nebulaone-server serve --actor llm --host 0.0.0.0 --port 8765
    ```
-   Wait for `NebulaOne server listening on ws://0.0.0.0:8765 ...`. If you use
-   `--port 0`, read the actual port from that banner.
+   Wait for `NebulaOne server listening on ws://0.0.0.0:8765 ...`. The banner
+   and `Get-NetTCPConnection -State Listen -LocalPort 8765` must show
+   `0.0.0.0:8765` (or a specific LAN IP), not `127.0.0.1:8765` — a loopback
+   listener is unreachable from another machine. If you use `--port 0`, read
+   the actual port from the banner.
 2. Allow inbound TCP port `8765` on the server's firewall (admin PowerShell,
-   Private network profile):
+   Private network profile; the active network must be Private, not Public):
    ```powershell
    New-NetFirewallRule -DisplayName "NebulaOne WS 8765" -Direction Inbound -Protocol TCP -LocalPort 8765 -Profile Private -Action Allow
    ```
    With `--transport both --port 8765`, the WebSocket listener is on `8766`
-   (`--port + 1`); open that port too.
+   (`--port + 1`); open that port too. Without a rule the firewall drops
+   packets silently, which the client reports as a WebSocket handshake timeout.
 3. Find the server's LAN IPv4 address (e.g. `192.168.68.68` on the dev box):
    ```powershell
    Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object InterfaceAlias,IPAddress
    ```
-   Use the physical LAN adapter, not WSL/Hyper-V or VPN adapters.
+   Use the physical LAN adapter, not WSL/Hyper-V or VPN adapters (e.g. NordLynx).
 
 Ollama stays on the server machine; the client never talks to Ollama directly.
 
@@ -78,6 +82,14 @@ Use `--transport tcp` if the server was started with `--transport tcp`; the
 default for both the CLI and the server is WebSocket. If the server machine has
 a firewall rule scoped to your IP, that's enough — no other client config is
 needed.
+
+Check TCP reachability from the client machine before debugging the client:
+
+```powershell
+Test-NetConnection 192.168.68.68 -Port 8765
+# TcpTestSucceeded : True   -> bind and firewall are fine; check --host/--port/--transport
+# TcpTestSucceeded : False  -> server bound to 127.0.0.1, firewall drops 8765, or network/VPN routing issue
+```
 
 **Security note:** there is no TLS, pairing, or authentication yet. Anyone who
 can reach the exposed port on your LAN can submit goals to the server. Keep the
@@ -112,10 +124,22 @@ Exit codes: `0` verified success, `1` protocol/server/connection/timeout error
 
 ## Troubleshooting
 
-- **`connection_failed`**: the server is not running, is bound to `127.0.0.1`
-  only, the firewall is blocking the port, or `--host`/`--port`/`--transport`
-  doesn't match the server. Check the server banner and re-run with `--host`
-  set to the server's LAN IP.
+- **`WebSocket handshake timed out`**: the connect attempt reached the network
+  but no WebSocket upgrade response came back. Most common causes, in order:
+  the server is still bound to `127.0.0.1` (restart with `--host 0.0.0.0` and
+  check `Get-NetTCPConnection -State Listen -LocalPort 8765` shows `0.0.0.0`);
+  Windows Firewall is dropping TCP 8765 (add the inbound rule on the Private
+  profile); the client is using the wrong IP (use the physical LAN adapter, not
+  a WSL/Hyper-V/VPN address); or the transport differs (`ws` vs `tcp`). Run
+  `Test-NetConnection <server-lan-ip> -Port 8765` from the client: `True` means
+  the path works and the address/port/transport is wrong, `False` means bind,
+  firewall, or routing.
+- **`connection_failed`** (same machine or remote): the server is not running,
+  is bound to `127.0.0.1` only, the firewall is blocking the port, or
+  `--host`/`--port`/`--transport` doesn't match the server. Check the server
+  banner and re-run with `--host` set to the server's LAN IP. A local client on
+  `127.0.0.1` can succeed even when the remote path is blocked, so test from
+  the remote machine.
 - **`unknown_goal`**: the `--task` id doesn't exist, or a free-form `--goal`
   was sent to a server running `--actor scripted`.
 - **Timeout after connecting**: the server is warming the model up; the first

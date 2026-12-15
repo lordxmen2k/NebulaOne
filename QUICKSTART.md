@@ -109,13 +109,23 @@ until you expose it explicitly.
    uv run nebulaone-server serve --actor llm --host 0.0.0.0 --port 8765
    # banner: NebulaOne server listening on ws://0.0.0.0:8765 ...
    ```
-2. Open the port in the firewall (admin PowerShell, Private network profile):
+   The banner must show `0.0.0.0` (or a specific LAN IP), not `127.0.0.1`. A
+   `127.0.0.1` listener is reachable only from the server machine itself; a
+   remote client's handshake will wait and time out.
+   ```powershell
+   # confirm the listener address (expect 0.0.0.0:8765, not 127.0.0.1:8765)
+   Get-NetTCPConnection -State Listen -LocalPort 8765 | Select-Object LocalAddress,LocalPort,OwningProcess
+   ```
+2. Open the port in the firewall (admin PowerShell, Private network profile).
+   Make sure Windows treats the active network as Private, not Public:
    ```powershell
    New-NetFirewallRule -DisplayName "NebulaOne WS 8765" -Direction Inbound -Protocol TCP -LocalPort 8765 -Profile Private -Action Allow
    ```
    `--transport both --port 8765` puts WebSocket on `8766`; open that port too.
+   Without this rule the firewall drops packets silently, which the client
+   also sees as a WebSocket handshake timeout.
 3. Find the server's LAN IPv4 address (use the physical LAN adapter, not
-   WSL/Hyper-V or VPN adapters):
+   WSL/Hyper-V or VPN adapters such as NordLynx):
    ```powershell
    Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' } | Select-Object InterfaceAlias,IPAddress
    ```
@@ -136,6 +146,20 @@ uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --goal "Open Notes a
 
 Add `--transport tcp` only if the server runs `--transport tcp` (both default to
 WebSocket). If the server used `--port 0`, read the actual port from its banner.
+
+Before blaming the client, check plain TCP reachability from the client machine:
+
+```powershell
+Test-NetConnection <server-lan-ip> -Port 8765
+# TcpTestSucceeded : True   -> bind and firewall are right; check host/port/transport
+# TcpTestSucceeded : False  -> server is bound to 127.0.0.1, firewall blocks it, or network/VPN routing
+```
+
+If the client reports a **WebSocket handshake timeout**, the server is almost
+always still bound to `127.0.0.1` or the firewall is dropping the port (step 1
+and 2 above); a wrong IP or differing transport can look the same. A client on
+the same machine connecting over `127.0.0.1` works even with these wrong, so
+test the remote path from the actual remote machine.
 
 **Security note:** there is no TLS, pairing or authentication yet; anyone who
 can reach the exposed port can submit goals to the server. Keep it to a trusted
@@ -176,12 +200,20 @@ ollama stop qwen3:4b-instruct-2507-q4_K_M
   or pass the correct `--ollama-url` (or `NEBULAONE_OLLAMA_URL`).
 - **Port 8765 already in use:** the server fails to bind. Pick another port or
   use `--port 0` and read the banner for the bound port.
-- **`connection_failed` from a remote client:** the server is still bound to
-  `127.0.0.1` (restart it with `--host 0.0.0.0`), the firewall is blocking the
-  port, `--host`/`--port` don't match the server's LAN IP/banner, or the
-  transport differs (`ws` vs `tcp`).
+- **Client says `WebSocket handshake timed out` (or `connection_failed`) from
+  another machine:** the server is still bound to `127.0.0.1` — restart it with
+  `--host 0.0.0.0` and confirm `Get-NetTCPConnection -State Listen -LocalPort 8765`
+  shows `0.0.0.0:8765`; or Windows Firewall is dropping TCP 8765 — add the
+  inbound rule from Step 4b on the Private profile; or the client is using the
+  wrong IP (use the physical LAN adapter, not WSL/Hyper-V/VPN) or a different
+  transport (`ws` vs `tcp`). Verify from the client with
+  `Test-NetConnection <server-lan-ip> -Port 8765`: `TcpTestSucceeded : True`
+  means the network path is fine and the problem is the address/port/transport;
+  `False` means bind, firewall, or routing.
 - **`connection_failed` on the same machine:** the server is not running, or
-  client and server transports do not match (`ws` vs `tcp`).
+  client and server transports do not match (`ws` vs `tcp`). A local client on
+  `127.0.0.1` can work even when the remote path is blocked, so always test
+  from the remote machine.
 - **`unknown_goal`:** the `--task` id does not exist, or a free-form `--goal`
   (one that is not exactly a scripted task's goal text) was sent to
   `--actor scripted`. Use `--actor llm` for free-form goals.
