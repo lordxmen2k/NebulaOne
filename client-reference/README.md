@@ -171,10 +171,17 @@ uv run python -c "import json; from nebulaone_refclient.observer import make_obs
   screen; `--execute` applies the actions. Without permission the client exits
   `3` with an `--observe unavailable` / `--execute unavailable` message.
 - **What is observed:** frontmost app name, focused element role (`text_focus`
-  is true when the focused element is a text field/area), all windows of the
-  frontmost app, and the direct UI elements of the front window (buttons, text
-  areas, fields, checkboxes, popups, ...), each with a click-ready normalized
-  center coordinate. No pixels/screenshots are read.
+  is true when the focused element is a text field/area, including macOS's
+  "text entry area" role), the focused text field/area content (`focused_text`,
+  up to 240 characters, so the model can confirm its typing took effect), all
+  windows of the frontmost app, and the direct UI elements of the front window
+  (buttons, text areas, fields, checkboxes, popups, ...), each with a
+  click-ready normalized center coordinate. Secure text fields are not read.
+  No pixels/screenshots are read.
+- **Repeat guard:** if the model emits the same action line again while the
+  observation is unchanged from the previous step, the server ends the goal
+  without re-executing it (`usage.stopped = "repeated_action"`), so a model
+  loop cannot type or click the same control twice.
 - **What the server returns:** actions planned against that observation
   (`task: null, verified: null` in `status.usage`). The client reports success
   (`RESULT ok=True`) when the stream ends idle without errors.

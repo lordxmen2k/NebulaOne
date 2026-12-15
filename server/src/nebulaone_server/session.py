@@ -47,6 +47,14 @@ def _state_summary(snapshot: dict) -> str:
     return json.dumps(state, separators=(",", ":"), ensure_ascii=False, default=str)
 
 
+def _obs_signature(snapshot: dict) -> str:
+    """Stable signature of a client observation, used to detect no-change repeats."""
+    try:
+        return json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False, default=str)
+    except (TypeError, ValueError):
+        return repr(snapshot)
+
+
 def _short(text: str, limit: int = 160) -> str:
     return text if len(text) <= limit else text[: limit - 3] + "..."
 
@@ -285,15 +293,20 @@ class NebulaSession:
         await self._emit({"type": "status", "state": "acting", "model": self.actor.model})
         seq = 0
         hit_limit = True
+        repeated_stop = False
+        prev_line: str | None = None
+        prev_sig: str | None = None
         try:
             for _ in range(self.max_steps):
                 await asyncio.sleep(0)
                 if remote:
                     snapshot = self.remote_observation
                     seen = self._obs_count
+                    sig = _obs_signature(snapshot)
                 else:
                     snapshot = self.desktop.snapshot()
                     seen = 0
+                    sig = ""
                 self._log(
                     f"step {seq + 1} observe session={self.session_id} "
                     f"state={_state_summary(snapshot)}"
@@ -305,6 +318,16 @@ class NebulaSession:
                 if line is None:
                     self._log(f"step {seq + 1} session={self.session_id}: actor returned no action")
                     hit_limit = False
+                    break
+                if remote and line == prev_line and sig == prev_sig:
+                    # Same action again on a screen that did not change: executing
+                    # it again would repeat the effect (duplicate typing/clicks).
+                    self._log(
+                        f"step {seq + 1} session={self.session_id}: repeated action {line!r} "
+                        f"with unchanged observation; stopping"
+                    )
+                    hit_limit = False
+                    repeated_stop = True
                     break
                 seq += 1
                 action = parse_action(line)
@@ -318,6 +341,9 @@ class NebulaSession:
                 if action["verb"] == "done":
                     hit_limit = False
                     break
+                if remote:
+                    prev_line = line
+                    prev_sig = sig
                 if remote and not await self._wait_for_observation(seen):
                     self._log(
                         f"error session={self.session_id} code=observation_timeout: "
@@ -362,19 +388,23 @@ class NebulaSession:
             await self._emit({"type": "error", "code": "execution_failed", "message": str(exc)})
             return
         verified = bool(task.verify(self.desktop)) if task is not None else None
+        usage: dict = {
+            "task": task.id if task is not None else None,
+            "steps": seq,
+            "verified": verified,
+        }
+        if repeated_stop:
+            usage["stopped"] = "repeated_action"
         self._log(
             f"goal done session={self.session_id} task={task.id if task is not None else None} "
             f"steps={seq} verified={verified}"
+            + (" stopped=repeated_action" if repeated_stop else "")
         )
         await self._emit(
             {
                 "type": "status",
                 "state": "idle",
                 "model": self.actor.model,
-                "usage": {
-                    "task": task.id if task is not None else None,
-                    "steps": seq,
-                    "verified": verified,
-                },
+                "usage": usage,
             }
         )

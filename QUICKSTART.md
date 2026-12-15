@@ -256,11 +256,18 @@ uv run python -c "import json; from nebulaone_refclient.observer import make_obs
   exits `3` (`--observe unavailable` / `--execute unavailable`).
 - `--observe` without `--execute` only reports what the server would do
   (actions printed, screen untouched).
-- Observation scope: frontmost app, windows, focused role (`text_focus`), and
-  direct UI elements of the front window with click-ready coordinates — a
-  snapshot, not pixels. The AppleScript observer has not been verified on Mac
-  hardware yet in this repo's test setup; the parser and loop are tested and a
-  synthetic observation was verified with the real model.
+- Observation scope: frontmost app, windows, focused role (`text_focus`), the
+  focused text field's content (`focused_text`, up to 240 characters, so the
+  model can see that typing worked), and direct UI elements of the front window
+  with click-ready coordinates — a snapshot, not pixels. The AppleScript
+  observer has not been verified on Mac hardware yet in this repo's test setup;
+  the parser and loop are tested and a synthetic observation was verified with
+  the real model.
+- Repeat guard: if the model asks for the same action again while the
+  observation did not change, the server does not execute it a second time and
+  ends the goal (`usage.stopped = "repeated_action"` in the status line, log
+  `stopped=repeated_action`). This prevents duplicate typing or clicks when an
+  app exposes no visible change.
 - Server option `--observation-timeout` (default 10 s) bounds how long it waits
   for the client's next observation frame; exceeding it returns
   `error observation_timeout`. Usage is reported as

@@ -202,6 +202,74 @@ class RemoteSessionTests(unittest.IsolatedAsyncioTestCase):
         await self.session.receive({"type": "frame", "ts": 1.0, "display_id": "main"})
         self.assertIsNone(self.session.remote_observation)
 
+    async def test_repeated_action_on_unchanged_observation_stops_without_reexecuting(self):
+        logs: list[str] = []
+        actor = RemoteScreenActor(['type "hello"', 'type "hello"', 'type "hello"'])
+        session = NebulaSession(
+            actor=actor, tasks=build_tasks(), observation_timeout=1.0, log=logs.append
+        )
+        sent: list[dict] = []
+
+        async def send(msg):
+            sent.append(msg)
+
+        await session.start(send)
+        await session.receive(hello_message("remote-test"))
+        obs = {"state": {"frontmost_app": "TextEdit", "text_focus": False}, "a11y": []}
+        await session.receive(frame_message(obs))
+        await session.receive({"type": "text", "ts": 0, "text": "type hello"})
+        actions = lambda: [m for m in sent if m["type"] == "action"]  # noqa: E731
+        self.assertTrue(await wait_for(lambda: len(actions()) == 1))
+        # Identical frame (screen did not change) -> the model repeats the line.
+        await session.receive(frame_message(obs))
+        self.assertTrue(
+            await wait_for(
+                lambda: any(m["type"] == "status" and m["state"] == "idle" for m in sent)
+            )
+        )
+        await asyncio.sleep(0.05)
+        # Executed exactly once, then the server ended the goal instead of looping.
+        self.assertEqual([a["line"] for a in actions()], ['type "hello"'])
+        self.assertEqual(len(actor.episode.observations), 2)
+        final = next(m for m in sent if m["type"] == "status" and m["state"] == "idle")
+        self.assertEqual(
+            final["usage"],
+            {"task": None, "steps": 1, "verified": None, "stopped": "repeated_action"},
+        )
+        text = "\n".join(logs)
+        self.assertIn("repeated action", text)
+        self.assertIn("stopped=repeated_action", text)
+
+    async def test_repeated_action_after_observation_changed_is_executed(self):
+        logs: list[str] = []
+        actor = RemoteScreenActor(["click 100 100", "click 100 100", "done"])
+        session = NebulaSession(
+            actor=actor, tasks=build_tasks(), observation_timeout=1.0, log=logs.append
+        )
+        sent: list[dict] = []
+
+        async def send(msg):
+            sent.append(msg)
+
+        await session.start(send)
+        await session.receive(hello_message("remote-test"))
+        await session.receive(frame_message({"state": {"step": 1}, "a11y": []}))
+        await session.receive({"type": "text", "ts": 0, "text": "click twice"})
+        actions = lambda: [m for m in sent if m["type"] == "action"]  # noqa: E731
+        self.assertTrue(await wait_for(lambda: len(actions()) == 1))
+        await session.receive(frame_message({"state": {"step": 2}, "a11y": []}))
+        self.assertTrue(await wait_for(lambda: len(actions()) == 2))
+        await session.receive(frame_message({"state": {"step": 3}, "a11y": []}))
+        self.assertTrue(await wait_for(lambda: len(actions()) == 3))
+        self.assertEqual([a["line"] for a in actions()], ["click 100 100", "click 100 100", "done"])
+        self.assertTrue(
+            await wait_for(
+                lambda: any(m["type"] == "status" and m["state"] == "idle" for m in sent)
+            )
+        )
+        final = next(m for m in sent if m["type"] == "status" and m["state"] == "idle")
+        self.assertEqual(final["usage"], {"task": None, "steps": 3, "verified": None})
+
 
 if __name__ == "__main__":
     unittest.main()

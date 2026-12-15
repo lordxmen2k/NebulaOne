@@ -1,11 +1,12 @@
 """Real-screen observation for the reference client (``--observe``).
 
 On macOS, ``MacObserver`` asks System Events (through ``osascript``) for the
-frontmost application, its windows, the focused UI element role and the direct
-UI elements of the front window, then converts element rects into normalized
-0..1000 coordinates relative to the main display. The result is sent to the
-server in a ``frame`` message's ``observation`` field so the actor can plan
-against the real screen.
+frontmost application, its windows, the focused UI element role, the text of
+the focused text field/area (``focused_text``, so the actor can see that typing
+worked) and the direct UI elements of the front window, then converts element
+rects into normalized 0..1000 coordinates relative to the main display. The
+result is sent to the server in a ``frame`` message's ``observation`` field so
+the actor can plan against the real screen.
 
 Requirements on macOS:
 - Automation permission for the terminal app to control System Events
@@ -33,6 +34,8 @@ __all__ = [
 ]
 
 MAX_OBSERVED_ELEMENTS = 80
+MAX_FOCUSED_TEXT_CHARS = 240
+TEXT_AX_ROLES = frozenset({"AXTextArea", "AXTextField", "AXSearchField"})
 
 OBSERVER_SCRIPT = r'''
 on clean(v)
@@ -44,17 +47,53 @@ on clean(v)
     end try
 end clean
 
+on flat(v)
+    set s to ""
+    try
+        set s to v as string
+    on error
+        return ""
+    end try
+    set AppleScript's text item delimiters to linefeed
+    set parts to text items of s
+    set AppleScript's text item delimiters to " "
+    set s to parts as text
+    set AppleScript's text item delimiters to return
+    set parts to text items of s
+    set AppleScript's text item delimiters to " "
+    set s to parts as text
+    set AppleScript's text item delimiters to "|"
+    set parts to text items of s
+    set AppleScript's text item delimiters to " "
+    set s to parts as text
+    set AppleScript's text item delimiters to ""
+    if length of s > 240 then set s to text 1 thru 240 of s
+    return s
+end flat
+
 set out to ""
 tell application "System Events"
     set frontProc to first application process whose frontmost is true
     set frontName to my clean(name of frontProc)
     set out to out & "APP|" & frontName & linefeed
     set focusRole to ""
+    set focusAx to ""
+    set hasEl to false
     try
         set focusedEl to value of attribute "AXFocusedUIElement" of frontProc
+        set hasEl to true
         set focusRole to my clean(role description of focusedEl)
+        set focusAx to my clean(role of focusedEl)
     end try
-    set out to out & "FOCUS|" & focusRole & linefeed
+    set out to out & "FOCUS|" & focusRole & "|" & focusAx & linefeed
+    if hasEl then
+        try
+            if focusAx is "AXTextArea" or focusAx is "AXTextField" or focusAx is "AXSearchField" then
+                set fv to value of attribute "AXValue" of focusedEl
+                set out to out & "VAL|" & my flat(fv) & linefeed
+            end if
+        end try
+    end if
     tell frontProc
         set nWins to 0
         try
@@ -113,7 +152,7 @@ def _to_float(text: str) -> float | None:
 
 def _role_name(description: str) -> str:
     r = description.strip().lower()
-    if "text field" in r or "text area" in r or "search field" in r:
+    if "text" in r and ("area" in r or "field" in r or "entry" in r):
         return "text_area"
     if "pop up" in r or "popup" in r or "combo" in r or "dropdown" in r:
         return "popup"
@@ -175,8 +214,12 @@ def parse_observer_output(text: str, width_pt: float, height_pt: float) -> dict:
             state["frontmost_app"] = parts[1].strip()
         elif kind == "FOCUS" and len(parts) >= 2:
             role = parts[1].strip()
-            state["focused_role"] = role
-            state["text_focus"] = _role_name(role) == "text_area"
+            ax_role = parts[2].strip() if len(parts) >= 3 else ""
+            state["focused_role"] = role or ax_role
+            state["text_focus"] = _role_name(role) == "text_area" or ax_role in TEXT_AX_ROLES
+        elif kind == "VAL" and len(parts) >= 2:
+            value = " ".join(p.strip() for p in parts[1:]).strip()
+            state["focused_text"] = value[:MAX_FOCUSED_TEXT_CHARS]
         elif kind == "WIN" and len(parts) >= 6:
             name = parts[1].strip()
             coords = [_to_float(p) for p in parts[2:6]]

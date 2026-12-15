@@ -59,6 +59,29 @@ class ObserverParseTests(unittest.TestCase):
         obs = parse_observer_output("APP|Finder\nFOCUS|button\n", 1000.0, 1000.0)
         self.assertFalse(obs["state"]["text_focus"])
 
+    def test_text_entry_area_role_marks_text_focus_and_reads_value(self):
+        # macOS 26 reports "text entry area" for TextEdit/Terminal text fields.
+        obs = parse_observer_output(
+            "APP|TextEdit\nFOCUS|text entry area|AXTextArea\nVAL|Hello, Nebula\n",
+            1000.0,
+            1000.0,
+        )
+        self.assertTrue(obs["state"]["text_focus"])
+        self.assertEqual(obs["state"]["focused_role"], "text entry area")
+        self.assertEqual(obs["state"]["focused_text"], "Hello, Nebula")
+
+    def test_focus_ax_role_marks_text_focus_when_description_missing(self):
+        obs = parse_observer_output("APP|TextEdit\nFOCUS||AXTextArea\n", 1000.0, 1000.0)
+        self.assertTrue(obs["state"]["text_focus"])
+        self.assertEqual(obs["state"]["focused_role"], "AXTextArea")
+
+    def test_val_line_truncates_and_joins_pipe_parts(self):
+        obs = parse_observer_output("APP|X\nVAL|" + "x" * 400 + "\n", 1000.0, 1000.0)
+        self.assertEqual(len(obs["state"]["focused_text"]), 240)
+        obs2 = parse_observer_output("APP|X\nVAL|left|right\n", 1000.0, 1000.0)
+        self.assertEqual(obs2["state"]["focused_text"], "left right")
+        self.assertNotIn("focused_text", parse_observer_output("APP|X\n", 1000.0, 1000.0)["state"])
+
     def test_roles_mapped(self):
         out = "\n".join(
             [
@@ -69,13 +92,17 @@ class ObserverParseTests(unittest.TestCase):
                 "EL|static text|Hi|0|0|10|10",
                 "EL|image|Logo|0|0|10|10",
                 "EL|slider|Vol|0|0|10|10",
+                "EL|text entry area||0|0|10|10",
                 "EL|scroll bar|S|0|0|10|10",
             ]
         )
         roles = [el["role"] for el in parse_observer_output(out, 1000.0, 1000.0)["a11y"]]
         self.assertEqual(
             roles,
-            ["button", "text_area", "popup", "checkbox", "text", "image", "slider", "scroll_bar"],
+            [
+                "button", "text_area", "popup", "checkbox", "text", "image",
+                "slider", "text_area", "scroll_bar",
+            ],
         )
 
     def test_invalid_display_size_raises(self):
