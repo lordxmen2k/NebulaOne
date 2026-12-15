@@ -180,8 +180,28 @@ Task ids: `notes_hello`, `toggle_dark`, `files_select`, `notes_and_dark`,
 `dark_mode_roundtrip` (`uv run nebulaone-server tasks` lists them).
 
 Exit codes: `0` verified success, `1` protocol/server/connection/timeout error
-(`unknown_goal`, `actor_error`, `model_error`, `connection_failed`, ...), `2`
-unknown task id.
+or an action execution error (`unknown_goal`, `actor_error`, `model_error`,
+`connection_failed`, ...), `2` unknown task id, `3` `--execute` unavailable
+(non-macOS or missing Accessibility permission).
+
+### Apply the actions to this Mac's screen (`--execute`, macOS only)
+
+By default the client prints the action lines without touching the screen. On
+macOS, add `--execute` to post them as real mouse/keyboard events:
+
+```bash
+uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello --execute
+```
+
+- Grant **Accessibility** permission to your terminal app first: System
+  Settings → Privacy & Security → Accessibility (and Input Monitoring if asked),
+  then restart the terminal. Without it the client exits `3` and injects
+  nothing.
+- Each applied line prints `EXEC <seq>: <line>`; failures print `EXEC-ERROR`.
+- **Caveat:** the server actor still observes its virtual desktop, so the
+  coordinates and text it emits are from the simulation, not your Mac's real
+  apps. `--execute` lets you see the real input path work; true screen
+  understanding and the Swift client executor land in M3/M4.
 
 Full client options: [`client-reference/README.md`](client-reference/README.md).
 

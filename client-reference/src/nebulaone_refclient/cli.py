@@ -1,9 +1,11 @@
-"""NebulaOne reference client (test-only CLI speaking protocol v1 over WS or TCP).
+"""NebulaOne reference client (CLI speaking protocol v1 over WS or TCP).
 
 Drives the server's virtual desktop through the real protocol so server,
-protocol, and safety work can be tested on Windows without a Mac and without
-touching a real screen. Not shipped as a product client. Measures the arrival
-time of each streamed action line (per-step latency).
+protocol, and safety work can be tested without a Mac. By default it only
+prints the streamed action lines (no real screen touched). With ``--execute``
+on macOS it also applies each action line to the local screen through the
+CoreGraphics backend in ``executor.py``. Measures the arrival time of each
+streamed action line (per-step latency).
 """
 
 from __future__ import annotations
@@ -15,6 +17,7 @@ import json
 import sys
 import time
 
+from nebulaone_refclient.executor import ActionExecutor, ExecutorError, make_driver
 from nebulaone_server.bench import percentile
 from nebulaone_server.protocol import (
     NDJSONDecoder,
@@ -122,14 +125,24 @@ def _latency(step_ms: list[float]) -> dict:
 
 
 async def run(
-    host: str, port: int, goal: str, timeout: float = 10.0, transport: str = "tcp"
+    host: str,
+    port: int,
+    goal: str,
+    timeout: float = 10.0,
+    transport: str = "tcp",
+    executor: ActionExecutor | None = None,
 ) -> dict:
-    """Connect, greet, send one text goal, and collect messages until a terminal status."""
+    """Connect, greet, send one text goal, and collect messages until a terminal status.
+
+    If ``executor`` is given, every streamed action line is also executed locally
+    as soon as it arrives; execution results are recorded in ``executed``.
+    """
     result: dict = {
         "transport": transport,
         "welcome": None,
         "actions": [],
         "statuses": [],
+        "executed": [],
         "error": None,
         "final_status": None,
         "ok": False,
@@ -169,6 +182,14 @@ async def run(
                 result["actions"].append(msg)
                 step_ms.append(round((now - last) * 1000.0, 3))
                 last = now
+                if executor is not None:
+                    entry: dict = {"seq": msg.get("seq"), "line": msg["line"], "ok": True, "error": None}
+                    try:
+                        executor.execute_line(msg["line"])
+                    except Exception as exc:  # report and keep consuming the stream
+                        entry["ok"] = False
+                        entry["error"] = f"{type(exc).__name__}: {exc}"
+                    result["executed"].append(entry)
             elif mtype == "status":
                 result["statuses"].append(msg)
                 if msg["state"] in ("idle", "stopped", "paused"):
@@ -225,6 +246,12 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--goal", help="goal text sent as a 'text' message")
     parser.add_argument("--json", action="store_true", help="print the raw result as JSON")
     parser.add_argument("--timeout", type=float, default=10.0)
+    parser.add_argument(
+        "--execute",
+        action="store_true",
+        help="apply received action lines to this Mac's screen (macOS/CoreGraphics; "
+        "requires Accessibility permission)",
+    )
     args = parser.parse_args(argv)
 
     goal = args.goal
@@ -238,9 +265,25 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         goal = tasks[args.task]
 
+    executor: ActionExecutor | None = None
+    if args.execute:
+        try:
+            executor = ActionExecutor(make_driver())
+        except ExecutorError as exc:
+            print(f"--execute unavailable: {exc}", file=sys.stderr)
+            return 3
+
     result = asyncio.run(
-        run(args.host, args.port, goal, timeout=args.timeout, transport=args.transport)
+        run(
+            args.host,
+            args.port,
+            goal,
+            timeout=args.timeout,
+            transport=args.transport,
+            executor=executor,
+        )
     )
+    execution_failed = any(not entry["ok"] for entry in result.get("executed", []))
     if args.json:
         print(json.dumps(result, ensure_ascii=False))
     else:
@@ -252,6 +295,11 @@ def main(argv: list[str] | None = None) -> int:
             )
         for action in result["actions"]:
             print(f"ACTION {action['seq']}: {action['line']}")
+        for entry in result.get("executed", []):
+            if entry["ok"]:
+                print(f"EXEC {entry['seq']}: {entry['line']}")
+            else:
+                print(f"EXEC-ERROR {entry['seq']}: {entry['error']}")
         for status in result["statuses"]:
             print(f"STATUS state={status['state']} usage={status.get('usage', {})}")
         if result.get("error"):
@@ -259,7 +307,7 @@ def main(argv: list[str] | None = None) -> int:
         latency = result["latency"]
         print(f"LATENCY p50={latency['p50']}ms p95={latency['p95']}ms steps={latency['n']}")
         print(f"RESULT ok={result['ok']} steps={len(result['actions'])}")
-    return 0 if result["ok"] else 1
+    return 0 if (result["ok"] and not execution_failed) else 1
 
 
 if __name__ == "__main__":

@@ -97,6 +97,35 @@ exposure to a trusted network until M4 adds TLS/pairing. Note also that the
 actor currently drives the server-side virtual desktop, not the client's screen
 (M3/M4 bring the macOS capture/executor).
 
+## Execute actions on this Mac (`--execute`, macOS only)
+
+By default the client only prints the action lines it receives. On macOS you can
+apply each line to the local screen as it arrives by passing `--execute`:
+
+```bash
+uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello --execute
+```
+
+- Uses CoreGraphics through Python `ctypes` (stdlib only; no PyObjC, no new
+  dependencies). It moves/clicks/double-clicks the pointer, scrolls, types
+  Unicode text, presses key combos (`key ctrl+s`, `key enter`, ...), and waits
+  (`wait <ms>`). `done` is a no-op.
+- **Requires Accessibility permission** for the terminal app: System Settings →
+  Privacy & Security → Accessibility (enable Terminal/iTerm/your shell host).
+  The first run triggers the system prompt; until granted, the client exits with
+  code 3 and an `--execute unavailable: ...` message. Some setups also need
+  Input Monitoring enabled.
+- If the permission is missing or the client is not on macOS it exits 3 and
+  injects nothing.
+- Every applied action prints `EXEC <seq>: <line>`; failures print
+  `EXEC-ERROR <seq>: ...` and make the exit code 1 while the stream keeps
+  running.
+- **Important caveat:** the server's actor still observes its virtual desktop,
+  so the coordinates/text it emits describe the simulation, not your Mac's real
+  screen. `--execute` is a development/demo switch for exercising the input
+  path; real screen understanding (Mac frames → server, Swift executor) lands in
+  M3/M4.
+
 ## Options
 
 | Option | Default | Meaning |
@@ -106,8 +135,9 @@ actor currently drives the server-side virtual desktop, not the client's screen
 | `--transport` | `ws` | `ws` (WebSocket) or `tcp` (NDJSON); must match the server's transport |
 | `--task <id>` | — | run a scripted task: `notes_hello`, `toggle_dark`, `files_select`, `notes_and_dark`, `dark_mode_roundtrip` |
 | `--goal <text>` | — | free-form goal (needs `--actor llm` on the server) |
-| `--json` | off | print the JSON report (`transport`, `actions`, `statuses`, `step_ms`, `latency`) |
+| `--json` | off | print the JSON report (`transport`, `actions`, `statuses`, `executed`, `step_ms`, `latency`) |
 | `--timeout` | `10` | connection and response timeout in seconds |
+| `--execute` | off | apply received actions to this Mac's screen (macOS CoreGraphics; needs Accessibility permission; exit 3 if unavailable) |
 
 ## Output and exit codes
 
@@ -119,8 +149,9 @@ RESULT ok=True steps=N
 ```
 
 Exit codes: `0` verified success, `1` protocol/server/connection/timeout error
-(`unknown_goal`, `actor_error`, `model_error`, `connection_failed`, ...),
-`2` unknown task id.
+or an action execution error (`unknown_goal`, `actor_error`, `model_error`,
+`connection_failed`, ...), `2` unknown task id, `3` `--execute` unavailable
+(non-macOS or Accessibility permission not granted).
 
 ## Troubleshooting
 
@@ -142,6 +173,11 @@ Exit codes: `0` verified success, `1` protocol/server/connection/timeout error
   the remote machine.
 - **`unknown_goal`**: the `--task` id doesn't exist, or a free-form `--goal`
   was sent to a server running `--actor scripted`.
+- **`--execute unavailable: ... Accessibility permission ...`**: grant
+  Accessibility to the terminal app in System Settings → Privacy & Security →
+  Accessibility (and Input Monitoring), restart the terminal, and retry. On
+  Windows/Linux `--execute` is not implemented and exits 3 without touching
+  the screen.
 - **Timeout after connecting**: the server is warming the model up; the first
   request on a cold model can take longer than a warm one.
 

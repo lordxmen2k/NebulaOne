@@ -7,7 +7,7 @@ NebulaOne is split into a **server** and a **client**:
 - **Server (Windows GPU box)** — owns every model, routing, safety policy, session memory and audit.
 - **Client (macOS 26+, Apple Silicon, Swift)** — owns screen capture, audio I/O, input injection, overlay and the local trust anchor (kill switch, preemption, action-rate cap).
 
-**Status: Milestones 0, 1 and 2 complete.** M2 adds the server **L1 actor loop** (text-in) on a real model: the actor observes the virtual desktop, asks a local Ollama model for the next DSL action, streams the validated line back and reapplies the loop until `done`. It ships with a stdlib **WebSocket (RFC 6455)** server, a reference client that reports per-step latency, and a five-task virtual-desktop bench. Measured on the dev RTX 4070 SUPER with `qwen3:4b-instruct-2507-q4_K_M`: **5/5 scripted tasks verified, 21 steps, per-step latency p50 209–213 ms / p95 244–248 ms** (bench and WebSocket reference client). The macOS client's Swift core is verified under Swift 6.1 on Linux (41 XCTests); its ScreenCaptureKit layer still needs a run on a Mac. Milestones M0–M7 and the hardware budget are in [`NEBULAONE_PLAN.md`](NEBULAONE_PLAN.md).
+**Status: Milestones 0, 1 and 2 complete.** M2 adds the server **L1 actor loop** (text-in) on a real model: the actor observes the virtual desktop, asks a local Ollama model for the next DSL action, streams the validated line back and reapplies the loop until `done`. It ships with a stdlib **WebSocket (RFC 6455)** server, a reference client that reports per-step latency, and a five-task virtual-desktop bench. Measured on the dev RTX 4070 SUPER with `qwen3:4b-instruct-2507-q4_K_M`: **5/5 scripted tasks verified, 21 steps, per-step latency p50 209–213 ms / p95 244–248 ms** (bench and WebSocket reference client). The reference client can also apply streamed action lines to a Mac's real screen with `--execute` (opt-in macOS CoreGraphics backend via stdlib ctypes; action mapping is unit-tested, the CoreGraphics backend itself has not yet been run on Mac hardware). The macOS client's Swift core is verified under Swift 6.1 on Linux (41 XCTests); its ScreenCaptureKit layer still needs a run on a Mac. Milestones M0–M7 and the hardware budget are in [`NEBULAONE_PLAN.md`](NEBULAONE_PLAN.md).
 
 ## Requirements
 
@@ -41,7 +41,7 @@ uv run python -m unittest discover -s client-reference/tests
 uv run python -m nebulaone_server.fixture_gen --check
 ```
 
-Python: **224 tests** (211 server, 13 reference client). Swift: 41 XCTests in `client-macos/`. Shared cross-language fixtures in `fixtures/` are replayed by both sides and checked by `fixture_gen --check`. Everything runs locally from the shell; there is no hosted CI. The default test suite never needs a live model: Ollama is exercised against an in-process HTTP stub, and the WebSocket server is tested over real loopback sockets.
+Python: **239 tests** (211 server, 28 reference client). Swift: 41 XCTests in `client-macos/`. Shared cross-language fixtures in `fixtures/` are replayed by both sides and checked by `fixture_gen --check`. Everything runs locally from the shell; there is no hosted CI. The default test suite never needs a live model: Ollama is exercised against an in-process HTTP stub, and the WebSocket server is tested over real loopback sockets.
 
 ## macOS client (M1, Swift Package)
 
@@ -156,9 +156,15 @@ uv run nebulaone-refclient --port 8765 --task notes_hello
 uv run nebulaone-refclient --port 8765 --goal "Open Settings and turn on dark mode."
 uv run nebulaone-refclient --port 8765 --task notes_hello --json
 uv run nebulaone-refclient --port 8765 --task toggle_dark --transport tcp
+
+# Apply streamed action lines to this Mac's screen (macOS only, opt-in;
+# needs Accessibility permission for the terminal)
+uv run nebulaone-refclient --port 8765 --task notes_hello --execute
 ```
 
-Options: `--host` (default `127.0.0.1`), `--port` (default `8765`), `--transport ws|tcp` (default `ws`), `--task <id>` or `--goal <text>`, `--json`, `--timeout` (default 10 s). Human output ends with `LATENCY p50=... p95=... steps=N` and `RESULT ok=... steps=...`; `--json` includes `transport`, `actions`, `statuses`, `step_ms` (arrival interval per streamed action line) and `latency` (`p50`, `p95`, `n`). Exit codes: 0 verified success, 1 protocol/server/connection/timeout error (`unknown_goal`, `actor_error`, `model_error`, `connection_failed`, ...), 2 unknown task id.
+Options: `--host` (default `127.0.0.1`), `--port` (default `8765`), `--transport ws|tcp` (default `ws`), `--task <id>` or `--goal <text>`, `--json`, `--timeout` (default 10 s), `--execute` (macOS: post real mouse/keyboard events with CoreGraphics; requires Accessibility permission; unavailable elsewhere). Human output ends with `LATENCY p50=... p95=... steps=N` and `RESULT ok=... steps=...`; with `--execute` each applied line also prints `EXEC <seq>: <line>` (or `EXEC-ERROR`). `--json` includes `transport`, `actions`, `statuses`, `executed`, `step_ms` (arrival interval per streamed action line) and `latency` (`p50`, `p95`, `n`). Exit codes: 0 verified success, 1 protocol/server/connection/timeout error or execution error (`unknown_goal`, `actor_error`, `model_error`, `connection_failed`, ...), 2 unknown task id, 3 `--execute` unavailable (non-macOS or missing Accessibility permission).
+
+**`--execute` caveat:** the server's actor still observes its virtual desktop, so the normalized coordinates and typed text it emits describe the simulation, not this Mac's real screen. `--execute` is a development/demo switch for seeing the input path work; the real close-the-loop path (Mac frames to the server, Swift executor) is M3/M4.
 
 **Connecting to a server on another machine:** the server binds loopback by default. Start it with `--host 0.0.0.0` (after allowing inbound TCP 8765 in the server firewall), then point the reference client at the server's LAN IP with `--host <server-ip>` (e.g. `uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello`). Ollama and the model stay on the server; the client machine only needs the repo and uv. A client reporting `WebSocket handshake timed out` usually means the server is still bound to `127.0.0.1` or the firewall is dropping the port — check with `Get-NetTCPConnection -State Listen -LocalPort 8765` on the server (expect `0.0.0.0:8765`) and `Test-NetConnection <server-ip> -Port 8765` on the client. Step-by-step instructions, firewall rule, and the no-TLS caveat are in [`QUICKSTART.md`](QUICKSTART.md) and [`client-reference/README.md`](client-reference/README.md).
 
@@ -209,7 +215,7 @@ NebulaOne/
 ## What M0–M2 do not do
 
 - **Text-in actor only:** the L1 observation is the virtual desktop's state + accessibility-like element list, not screen pixels or audio. Omni's audio/vision towers are unused.
-- **Virtual desktop only:** actions are applied to the deterministic server-side desktop; there is no real screen capture or input injection on the server (M3/M4 bring the Swift executor and LAN link).
+- **Virtual desktop only:** the server's actor observes and is verified against the deterministic virtual desktop. There is no screen capture from the Mac yet; the reference client's opt-in `--execute` can post the emitted mouse/keyboard actions to a real Mac screen, but their coordinates come from the simulated desktop, and the Swift client's executor/preemption/overlay (M3) and LAN pairing/TLS (M4) are not built yet.
 - **No transport security:** no TLS, pairing, device tokens or auth on the WebSocket/TCP endpoints. They bind loopback by default; LAN exposure is M4.
 - **No safety layer or audit:** no guard classifier, confirmation requests, action-rate cap enforcement or SQLite audit log yet (M6); `limits.max_actions_per_sec` is advertised in the manifest only.
 - **No L2 planner, ASR or TTS.**
