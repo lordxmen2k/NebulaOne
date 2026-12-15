@@ -120,14 +120,23 @@ uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello -
 - Every applied action prints `EXEC <seq>: <line>`; failures print
   `EXEC-ERROR <seq>: ...` and make the exit code 1 while the stream keeps
   running.
+- **Verify typing in isolation (no server, no clicks):** run this, then click
+  into a text field (e.g. TextEdit) within 3 seconds — the client posts the
+  text to whatever has focus:
+  ```bash
+  uv run python -c 'import time; from nebulaone_refclient.executor import ActionExecutor, make_driver; e = ActionExecutor(make_driver()); print("click a text field within 3s", flush=True); time.sleep(3); e.execute_line("type \"hello from NebulaOne\"")'
+  ```
+  Pointer-only check: `uv run python -c 'from nebulaone_refclient.executor import ActionExecutor, make_driver; ActionExecutor(make_driver()).execute_line("move 500 500")'`.
 - **Important caveat:** the server's actor still observes its virtual desktop,
   so the coordinates/text it emits describe the simulation, not your Mac's real
   screen. On a real Mac the same click can hit desktop widgets, Dock icons, or
-  a window's minimize/close buttons, so expect arbitrary effects (apps
-  launching, the terminal minimizing) and different results run to run. The
-  client prints a `WARNING: --execute ...` line on stderr when this mode starts.
-  `--execute` is a development/demo switch for exercising the input path; real
-  screen understanding (Mac frames → server, Swift executor) lands in M3/M4.
+  a window's minimize/close buttons; a click on empty wallpaper can trigger
+  macOS "Click wallpaper to reveal desktop" (windows slide aside, Calendar and
+  other widgets show up), where typed text has no field to land in. Expect
+  arbitrary effects and different results run to run. The client prints a
+  `WARNING: --execute ...` line on stderr when this mode starts. `--execute` is
+  a development/demo switch for exercising the input path; real screen
+  understanding (Mac frames → server, Swift executor) lands in M3/M4.
 
 ## Options
 

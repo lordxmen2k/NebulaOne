@@ -41,7 +41,7 @@ uv run python -m unittest discover -s client-reference/tests
 uv run python -m nebulaone_server.fixture_gen --check
 ```
 
-Python: **239 tests** (211 server, 28 reference client). Swift: 41 XCTests in `client-macos/`. Shared cross-language fixtures in `fixtures/` are replayed by both sides and checked by `fixture_gen --check`. Everything runs locally from the shell; there is no hosted CI. The default test suite never needs a live model: Ollama is exercised against an in-process HTTP stub, and the WebSocket server is tested over real loopback sockets.
+Python: **246 tests** (218 server, 28 reference client). Swift: 41 XCTests in `client-macos/`. Shared cross-language fixtures in `fixtures/` are replayed by both sides and checked by `fixture_gen --check`. Everything runs locally from the shell; there is no hosted CI. The default test suite never needs a live model: Ollama is exercised against an in-process HTTP stub, and the WebSocket server is tested over real loopback sockets.
 
 ## macOS client (M1, Swift Package)
 
@@ -124,6 +124,22 @@ uv run nebulaone-server serve --actor scripted
 ```
 
 Defaults: `--host 127.0.0.1` (loopback only; `0.0.0.0` is never the default), `--port 8765` (`0` picks a free port and prints it), `--transport ws`, `--actor llm`, `--max-steps 20`. At startup the LLM actor verifies the Ollama endpoint and model and warms the model up, then prints `NebulaOne server listening on ws://127.0.0.1:<port> (protocol v1, actor <model>, runtime ollama (<url>))`. If Ollama is unreachable or the model is missing it exits with code **4** and an actionable message (including `ollama pull <model>`) without binding a port.
+
+`serve` logs its activity to stderr with timestamps (the banner stays on stdout alone; pass `--quiet` to suppress the log):
+
+```
+[15:38:14] client connected from ('127.0.0.1', 61002) session=ce12d54c9256 (ws)
+[15:38:14] hello session=ce12d54c9256 client='refclient' platform='windows-ref' displays=1
+[15:38:14] text session=ce12d54c9256 goal='Open Settings and turn on dark mode.'
+[15:38:14] goal start session=ce12d54c9256 task=toggle_dark max_steps=20
+[15:38:14] step 1 observe session=ce12d54c9256 state={"open_windows":[],"focused":null,...}
+[15:38:14] step 1 action session=ce12d54c9256: click 57 211 (infer 3.2 ms)
+...
+[15:38:14] goal done session=ce12d54c9256 task=toggle_dark steps=2 verified=True
+[15:38:14] client disconnected session=ce12d54c9256 (ws)
+```
+
+Logged events: client connect/disconnect (transport), `hello`, `text` goal, `goal start`, every `step N observe` (compact desktop state) and `step N action` (line + infer time), `goal done` (`steps`, `verified`), `cancel`, and protocol/actor/model errors (`unknown_goal`, `actor_error`, `model_error`, `step_limit`, `busy`, ...).
 
 - `--transport tcp` — the M0 newline-delimited JSON transport (used by tests; kept for local tooling)
 - `--transport both` — TCP on `--port` and WebSocket on `--ws-port` (default `--port + 1`)

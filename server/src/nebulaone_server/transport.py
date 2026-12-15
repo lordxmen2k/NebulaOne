@@ -25,6 +25,7 @@ class NebulaServer:
         actor=None,
         *,
         max_steps: int = DEFAULT_MAX_STEPS,
+        log=None,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be >= 1")
@@ -33,9 +34,18 @@ class NebulaServer:
         self.tasks = list(tasks) if tasks is not None else build_tasks()
         self.actor = actor if actor is not None else ScriptedActor(self.tasks)
         self.max_steps = max_steps
+        self.log = log
         self._server: asyncio.AbstractServer | None = None
         self._sessions: set[NebulaSession] = set()
         self.bound_port: int | None = None
+
+    def _log(self, message: str) -> None:
+        if self.log is None:
+            return
+        try:
+            self.log(message)
+        except Exception:
+            pass
 
     def manifest(self) -> dict:
         return build_manifest(self.actor)
@@ -59,8 +69,12 @@ class NebulaServer:
         self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter
     ) -> None:
         decoder = NDJSONDecoder(direction="c2s")
-        session = NebulaSession(self.actor, self.tasks, max_steps=self.max_steps)
+        peer = writer.get_extra_info("peername")
+        session = NebulaSession(
+            self.actor, self.tasks, max_steps=self.max_steps, log=self.log
+        )
         self._sessions.add(session)
+        self._log(f"client connected from {peer} session={session.session_id} (tcp)")
         write_lock = asyncio.Lock()
 
         async def send(msg: dict) -> None:
@@ -91,6 +105,7 @@ class NebulaServer:
             pass
         finally:
             self._sessions.discard(session)
+            self._log(f"client disconnected session={session.session_id} (tcp)")
             await session.close()
             try:
                 writer.close()

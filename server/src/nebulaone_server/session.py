@@ -8,8 +8,10 @@ into `receive`; `receive` returns False when the connection must close.
 from __future__ import annotations
 
 import asyncio
+import json
 import time
 import uuid
+from typing import Callable
 
 from .dsl import ActionSyntaxError, parse_action
 from .engine import ActorError, ScriptedActor, UnknownGoalError, first_line
@@ -19,9 +21,31 @@ from .virtual_desktop import Task, VirtualDesktop, build_tasks
 
 DEFAULT_MAX_STEPS = 20
 
+STATE_FIELDS = (
+    "open_windows",
+    "focused",
+    "text_focus",
+    "dark_mode",
+    "notes_text",
+    "notes_saved",
+    "selected_file",
+    "cursor",
+)
+
+LogFn = Callable[[str], None]
+
 
 def _now() -> float:
     return round(time.time(), 3)
+
+
+def _state_summary(snapshot: dict) -> str:
+    state = {key: snapshot[key] for key in STATE_FIELDS if key in snapshot}
+    return json.dumps(state, separators=(",", ":"), ensure_ascii=False)
+
+
+def _short(text: str, limit: int = 160) -> str:
+    return text if len(text) <= limit else text[: limit - 3] + "..."
 
 
 def build_manifest(actor) -> dict:
@@ -47,6 +71,7 @@ class NebulaSession:
         *,
         max_steps: int = DEFAULT_MAX_STEPS,
         session_id: str | None = None,
+        log: LogFn | None = None,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be >= 1")
@@ -54,11 +79,20 @@ class NebulaSession:
         self.actor = actor if actor is not None else ScriptedActor(self.tasks)
         self.max_steps = max_steps
         self.session_id = session_id or uuid.uuid4().hex[:12]
+        self.log = log
         self.desktop = VirtualDesktop()
         self.greeted = False
         self._send = None
         self._active: asyncio.Task | None = None
         self._cancel_state = "paused"
+
+    def _log(self, message: str) -> None:
+        if self.log is None:
+            return
+        try:
+            self.log(message)
+        except Exception:
+            pass
 
     def manifest(self) -> dict:
         return build_manifest(self.actor)
@@ -76,6 +110,10 @@ class NebulaSession:
         mtype = msg["type"]
         if not self.greeted:
             if mtype != "hello":
+                self._log(
+                    f"reject session={self.session_id}: first message must be 'hello' "
+                    f"(got {mtype!r})"
+                )
                 await self._emit(
                     {
                         "type": "error",
@@ -85,6 +123,10 @@ class NebulaSession:
                 )
                 return False
             if msg["proto_ver"] != PROTOCOL_VERSION:
+                self._log(
+                    f"reject session={self.session_id}: unsupported protocol version "
+                    f"{msg['proto_ver']}"
+                )
                 await self._emit(
                     {
                         "type": "error",
@@ -97,6 +139,11 @@ class NebulaSession:
                 )
                 return False
             self.greeted = True
+            displays = msg.get("displays")
+            self._log(
+                f"hello session={self.session_id} client={msg.get('client_id')!r} "
+                f"platform={msg.get('platform')!r} displays={len(displays) if isinstance(displays, list) else 0}"
+            )
             await self._emit(
                 {
                     "type": "welcome",
@@ -108,6 +155,7 @@ class NebulaSession:
             return True
 
         if mtype == "hello":
+            self._log(f"error session={self.session_id} code=already_greeted")
             await self._emit(
                 {"type": "error", "code": "already_greeted", "message": "session already greeted"}
             )
@@ -119,6 +167,7 @@ class NebulaSession:
         elif mtype == "text":
             existing = self._active
             if existing is not None and not existing.done():
+                self._log(f"busy session={self.session_id}: goal rejected while a task is running")
                 await self._emit(
                     {
                         "type": "error",
@@ -127,6 +176,7 @@ class NebulaSession:
                     }
                 )
                 return True
+            self._log(f"text session={self.session_id} goal={_short(msg['text'])!r}")
             self._cancel_state = "paused"
             self._active = asyncio.create_task(self._run_goal(msg["text"]))
         elif mtype == "user_takeover":
@@ -137,6 +187,7 @@ class NebulaSession:
             # M2: no pending confirmations and no client frames consumed yet; accepted and ignored.
             return True
         else:
+            self._log(f"error session={self.session_id} code=unsupported_message type={mtype!r}")
             await self._emit(
                 {
                     "type": "error",
@@ -148,6 +199,7 @@ class NebulaSession:
 
     async def _cancel_active(self, state: str) -> None:
         existing = self._active
+        self._log(f"cancel session={self.session_id} -> {state}")
         if existing is not None and not existing.done():
             self._cancel_state = state
             existing.cancel()
@@ -172,9 +224,14 @@ class NebulaSession:
         try:
             episode = self.actor.begin(goal)
         except UnknownGoalError as exc:
+            self._log(f"error session={self.session_id} code=unknown_goal: {exc}")
             await self._emit({"type": "error", "code": "unknown_goal", "message": str(exc)})
             return
         task = self.actor.known_task(goal)
+        self._log(
+            f"goal start session={self.session_id} "
+            f"task={task.id if task is not None else 'free-form'} max_steps={self.max_steps}"
+        )
         await self._emit({"type": "status", "state": "acting", "model": self.actor.model})
         seq = 0
         hit_limit = True
@@ -182,19 +239,34 @@ class NebulaSession:
             for _ in range(self.max_steps):
                 await asyncio.sleep(0)
                 snapshot = self.desktop.snapshot()
+                self._log(
+                    f"step {seq + 1} observe session={self.session_id} "
+                    f"state={_state_summary(snapshot)}"
+                )
                 iterator = episode.next_action(snapshot)
+                started = time.perf_counter()
                 line = await asyncio.to_thread(first_line, iterator)
+                elapsed_ms = (time.perf_counter() - started) * 1000.0
                 if line is None:
+                    self._log(f"step {seq + 1} session={self.session_id}: actor returned no action")
                     hit_limit = False
                     break
                 seq += 1
                 action = parse_action(line)
                 self.desktop.apply(action)
+                self._log(
+                    f"step {seq} action session={self.session_id}: {line} "
+                    f"(infer {elapsed_ms:.1f} ms)"
+                )
                 await self._emit({"type": "action", "line": line, "seq": seq, "ts": _now()})
                 if action["verb"] == "done":
                     hit_limit = False
                     break
             if hit_limit:
+                self._log(
+                    f"error session={self.session_id} code=step_limit: "
+                    f"actor exceeded {self.max_steps} steps"
+                )
                 await self._emit(
                     {
                         "type": "error",
@@ -206,15 +278,22 @@ class NebulaSession:
         except asyncio.CancelledError:
             return
         except OllamaError as exc:
+            self._log(f"error session={self.session_id} code=model_error: {exc}")
             await self._emit({"type": "error", "code": "model_error", "message": str(exc)})
             return
         except ActorError as exc:
+            self._log(f"error session={self.session_id} code=actor_error: {exc}")
             await self._emit({"type": "error", "code": "actor_error", "message": str(exc)})
             return
         except ActionSyntaxError as exc:
+            self._log(f"error session={self.session_id} code=execution_failed: {exc}")
             await self._emit({"type": "error", "code": "execution_failed", "message": str(exc)})
             return
         verified = bool(task.verify(self.desktop)) if task is not None else None
+        self._log(
+            f"goal done session={self.session_id} task={task.id if task is not None else None} "
+            f"steps={seq} verified={verified}"
+        )
         await self._emit(
             {
                 "type": "status",

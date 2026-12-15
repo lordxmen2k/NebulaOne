@@ -370,6 +370,7 @@ class WebSocketServer:
         *,
         max_steps: int = DEFAULT_MAX_STEPS,
         max_payload: int = MAX_PAYLOAD_BYTES,
+        log=None,
     ) -> None:
         if max_steps < 1:
             raise ValueError("max_steps must be >= 1")
@@ -379,10 +380,19 @@ class WebSocketServer:
         self.actor = actor if actor is not None else ScriptedActor(self.tasks)
         self.max_steps = max_steps
         self.max_payload = max_payload
+        self.log = log
         self._server: asyncio.AbstractServer | None = None
         self._sessions: set[NebulaSession] = set()
         self._connections: set[WebSocketConnection] = set()
         self.bound_port: int | None = None
+
+    def _log(self, message: str) -> None:
+        if self.log is None:
+            return
+        try:
+            self.log(message)
+        except Exception:
+            pass
 
     def manifest(self) -> dict:
         return build_manifest(self.actor)
@@ -442,8 +452,12 @@ class WebSocketServer:
 
         conn = WebSocketConnection(reader, writer, is_client=False, max_payload=self.max_payload)
         self._connections.add(conn)
-        session = NebulaSession(self.actor, self.tasks, max_steps=self.max_steps)
+        peer = writer.get_extra_info("peername")
+        session = NebulaSession(
+            self.actor, self.tasks, max_steps=self.max_steps, log=self.log
+        )
         self._sessions.add(session)
+        self._log(f"client connected from {peer} session={session.session_id} (ws)")
 
         async def send(msg: dict) -> None:
             data = encode_message(msg, direction="s2c")
@@ -466,5 +480,6 @@ class WebSocketServer:
         finally:
             self._sessions.discard(session)
             self._connections.discard(conn)
+            self._log(f"client disconnected session={session.session_id} (ws)")
             await session.close()
             await conn.close()

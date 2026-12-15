@@ -64,7 +64,22 @@ NebulaOne server listening on ws://127.0.0.1:8765 (protocol v1, actor <model>, r
 
 Options: `--port 8765` (default), `--port 0` picks a free port and prints it in
 the banner, `--host 127.0.0.1` (default; loopback only), `--transport ws`
-(default) or `tcp` or `both`, `--max-steps 20`.
+(default) or `tcp` or `both`, `--max-steps 20`, `--quiet`.
+
+The server also prints timestamped activity to stderr while it runs, so you can
+watch what it is doing — client connections, the received goal, each step's
+observed state and chosen action with infer time, the result, and errors:
+
+```
+[15:38:14] client connected from ('192.168.68.50', 61002) session=ce12d54c9256 (ws)
+[15:38:14] hello session=ce12d54c9256 client='refclient' platform='windows-ref' displays=1
+[15:38:14] text session=ce12d54c9256 goal='Open Settings and turn on dark mode.'
+[15:38:14] goal start session=ce12d54c9256 task=toggle_dark max_steps=20
+[15:38:14] step 1 observe session=ce12d54c9256 state={"open_windows":[],...}
+[15:38:14] step 1 action session=ce12d54c9256: click 57 211 (infer 3.2 ms)
+[15:38:14] goal done session=ce12d54c9256 task=toggle_dark steps=2 verified=True
+[15:38:14] client disconnected session=ce12d54c9256 (ws)
+```
 
 **Security note:** there is no TLS, pairing or authentication yet. The default
 bind host is `127.0.0.1` (same machine only). If you bind `0.0.0.0` so another
@@ -241,13 +256,22 @@ ollama stop qwen3:4b-instruct-2507-q4_K_M
   (one that is not exactly a scripted task's goal text) was sent to
   `--actor scripted`. Use `--actor llm` for free-form goals.
 - **`--execute` hits the wrong things (random apps open, terminal minimizes,
-  typing goes nowhere):** expected. The server actor emits coordinates for its
-  virtual desktop, so on your Mac they land on whatever is at that spot, and
-  the result changes as your screen changes. Stop it (`Ctrl+C`) and do not use
-  `--execute` for these tasks until real screen understanding lands (M3/M4).
+  typing goes nowhere, windows slide to the side):** expected. The server actor
+  emits coordinates for its virtual desktop, so on your Mac they land on
+  whatever is at that spot, and the result changes as your screen changes.
+  Clicking the wallpaper on current macOS triggers "Click wallpaper to reveal
+  desktop" (windows slide aside, desktop widgets such as Calendar appear), and
+  typing only goes to a focused text field — the desktop/widgets have none.
+  The client's type path itself works when a field is focused (see docs for the
+  3-second focused typing test). Stop it (`Ctrl+C`) and do not use `--execute`
+  for these tasks until real screen understanding lands (M3/M4).
   To check the input backend alone without a server, move the pointer only:
   ```bash
   uv run python -c 'from nebulaone_refclient.executor import ActionExecutor, make_driver; ActionExecutor(make_driver()).execute_line("move 500 500")'
+  ```
+  Focused typing check (click a text field within 3 seconds):
+  ```bash
+  uv run python -c 'import time; from nebulaone_refclient.executor import ActionExecutor, make_driver; e = ActionExecutor(make_driver()); print("click a text field within 3s", flush=True); time.sleep(3); e.execute_line("type \"hello from NebulaOne\"")'
   ```
   Because `--execute` injects real clicks/keystrokes, only run it when you can
   tolerate arbitrary input on the current desktop.

@@ -135,6 +135,11 @@ def _cmd_tasks(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _activity_log(message: str) -> None:
+    """Timestamped server activity line on stderr (keeps stdout for the banner)."""
+    print(f"[{time.strftime('%H:%M:%S')}] {message}", file=sys.stderr, flush=True)
+
+
 async def _serve(args: argparse.Namespace) -> int:
     tasks = build_tasks()
     try:
@@ -143,10 +148,13 @@ async def _serve(args: argparse.Namespace) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_MODEL
 
+    log = None if getattr(args, "quiet", False) else _activity_log
     servers: list = []
     if args.transport in ("tcp", "both"):
         servers.append(
-            NebulaServer(args.host, args.port, tasks, actor, max_steps=args.max_steps)
+            NebulaServer(
+                args.host, args.port, tasks, actor, max_steps=args.max_steps, log=log
+            )
         )
     if args.transport in ("ws", "both"):
         if args.transport == "ws":
@@ -157,7 +165,9 @@ async def _serve(args: argparse.Namespace) -> int:
             else:
                 ws_port = args.port + 1 if args.port != 0 else 0
         servers.append(
-            WebSocketServer(args.host, ws_port, tasks, actor, max_steps=args.max_steps)
+            WebSocketServer(
+                args.host, ws_port, tasks, actor, max_steps=args.max_steps, log=log
+            )
         )
 
     started: list = []
@@ -237,6 +247,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_serve.add_argument(
         "--max-steps", type=int, default=20, help="maximum action lines per goal (default: 20)"
+    )
+    p_serve.add_argument(
+        "--quiet",
+        action="store_true",
+        help="suppress the per-event activity log on stderr (hello, goal, steps, errors)",
     )
     p_serve.set_defaults(func=_cmd_serve)
 
