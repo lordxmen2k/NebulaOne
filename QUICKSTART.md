@@ -240,6 +240,17 @@ ollama stop qwen3:4b-instruct-2507-q4_K_M
 - **`unknown_goal`:** the `--task` id does not exist, or a free-form `--goal`
   (one that is not exactly a scripted task's goal text) was sent to
   `--actor scripted`. Use `--actor llm` for free-form goals.
+- **`--execute` hits the wrong things (random apps open, terminal minimizes,
+  typing goes nowhere):** expected. The server actor emits coordinates for its
+  virtual desktop, so on your Mac they land on whatever is at that spot, and
+  the result changes as your screen changes. Stop it (`Ctrl+C`) and do not use
+  `--execute` for these tasks until real screen understanding lands (M3/M4).
+  To check the input backend alone without a server, move the pointer only:
+  ```bash
+  uv run python -c 'from nebulaone_refclient.executor import ActionExecutor, make_driver; ActionExecutor(make_driver()).execute_line("move 500 500")'
+  ```
+  Because `--execute` injects real clicks/keystrokes, only run it when you can
+  tolerate arbitrary input on the current desktop.
 
 ## Optional checks before starting
 
