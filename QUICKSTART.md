@@ -200,8 +200,11 @@ uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello -
 - Each applied line prints `EXEC <seq>: <line>`; failures print `EXEC-ERROR`.
 - **Caveat:** the server actor still observes its virtual desktop, so the
   coordinates and text it emits are from the simulation, not your Mac's real
-  apps. `--execute` lets you see the real input path work; true screen
-  understanding and the Swift client executor land in M3/M4.
+  apps. Expect arbitrary real-screen effects — clicks can hit desktop widgets,
+  launch apps, or minimize/close the terminal window, and results differ run to
+  run as your screen changes. A `WARNING: --execute ...` line is printed on
+  stderr when the mode starts. `--execute` lets you see the real input path
+  work; true screen understanding and the Swift client executor land in M3/M4.
 
 Full client options: [`client-reference/README.md`](client-reference/README.md).
 

@@ -207,8 +207,9 @@ class ExecutorStreamTests(unittest.IsolatedAsyncioTestCase):
     async def test_cli_execute_flag_uses_driver(self):
         driver = FakeDriver()
         out = io.StringIO()
+        err = io.StringIO()
         with mock.patch("nebulaone_refclient.cli.make_driver", return_value=driver):
-            with contextlib.redirect_stdout(out):
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = await asyncio.to_thread(
                     refclient_main,
                     ["--port", str(self.port), "--task", "toggle_dark", "--execute", "--transport", "tcp"],
@@ -219,6 +220,7 @@ class ExecutorStreamTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("EXEC 2: click", text)
         self.assertIn("RESULT ok=True steps=2", text)
         self.assertEqual(len(driver.calls), 2)
+        self.assertIn("WARNING: --execute", err.getvalue())
 
     async def test_cli_execute_unavailable_exits_3(self):
         err = io.StringIO()

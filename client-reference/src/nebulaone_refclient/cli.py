@@ -272,6 +272,13 @@ def main(argv: list[str] | None = None) -> int:
         except ExecutorError as exc:
             print(f"--execute unavailable: {exc}", file=sys.stderr)
             return 3
+        print(
+            "WARNING: --execute applies the server's action lines to your real screen. "
+            "The server's actor observes its virtual desktop, not this Mac, so the "
+            "coordinates are simulated and can hit arbitrary windows or launch apps. "
+            "Stop with Ctrl+C.",
+            file=sys.stderr,
+        )
 
     result = asyncio.run(
         run(

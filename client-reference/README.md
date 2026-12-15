@@ -122,9 +122,12 @@ uv run nebulaone-refclient --host 192.168.68.68 --port 8765 --task notes_hello -
   running.
 - **Important caveat:** the server's actor still observes its virtual desktop,
   so the coordinates/text it emits describe the simulation, not your Mac's real
-  screen. `--execute` is a development/demo switch for exercising the input
-  path; real screen understanding (Mac frames → server, Swift executor) lands in
-  M3/M4.
+  screen. On a real Mac the same click can hit desktop widgets, Dock icons, or
+  a window's minimize/close buttons, so expect arbitrary effects (apps
+  launching, the terminal minimizing) and different results run to run. The
+  client prints a `WARNING: --execute ...` line on stderr when this mode starts.
+  `--execute` is a development/demo switch for exercising the input path; real
+  screen understanding (Mac frames → server, Swift executor) lands in M3/M4.
 
 ## Options
 
