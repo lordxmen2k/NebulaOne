@@ -241,6 +241,17 @@ drive another app, let the client start after you switch to it:
 # within 4 seconds click the target app (e.g. a TextEdit document)
 ```
 
+Or name the application in the goal itself: "Open Notes, type a poem and save.",
+"use Notes to write a note to Elena that I will be late on Tuesday", "open
+TextEdit and type a poem". In remote-screen mode the server then emits
+`open "Notes"` / `open "TextEdit"` first, and with `--execute` the client runs
+`open -a "<name>"` and waits until that app is frontmost before sending the
+observation; no delayed start is needed. Recognised names include Notes,
+TextEdit, System Settings/Settings, Finder/Files, Safari, Chrome, Mail,
+Calendar, Reminders, Messages, Terminal, Calculator, Preview, Pages, Numbers,
+Keynote, Music, Photos, Maps, FaceTime, App Store, and Microsoft Word/Excel/
+PowerPoint.
+
 To see exactly what the server receives, print the observation:
 
 ```bash

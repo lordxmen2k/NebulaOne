@@ -158,6 +158,17 @@ client after a short delay and switch to the target app in the meantime:
 # within 4 seconds click the target app (e.g. a TextEdit document)
 ```
 
+Or name the application in the goal: "Open Notes, type a poem and save.",
+"use Notes to write a note to Elena that I will be late on Tuesday", "open
+TextEdit and type a poem". The server emits `open "Notes"` / `open "TextEdit"`
+first; with `--execute` the client runs `open -a "<name>"` and waits until that
+app is frontmost before sending the next observation. Recognised names include
+Notes, TextEdit, System Settings/Settings, Finder/Files, Safari, Chrome, Mail,
+Calendar, Reminders, Messages, Terminal, Calculator, Preview, Pages, Numbers,
+Keynote, Music, Photos, Maps, FaceTime, App Store, and Microsoft Word/Excel/
+PowerPoint. For any other app, ask for it explicitly (the model can emit
+`open "<name>"` for apps it recognises).
+
 Print the raw observation the server would receive (useful to see which
 elements and names exist before writing a goal):
 
@@ -183,10 +194,13 @@ uv run python -c "import json; from nebulaone_refclient.observer import make_obs
   without re-executing it (`usage.stopped = "repeated_action"`), so a model
   loop cannot type or click the same control twice.
 - **What the server returns:** actions planned against that observation
-  (`task: null, verified: null` in `status.usage`). A `type` line may contain
-  `\n` escapes (for example a poem or a multi-paragraph note); with `--execute`
-  the client types each line and presses Enter between them. The client reports
-  success (`RESULT ok=True`) when the stream ends idle without errors.
+  (`task: null, verified: null` in `status.usage`). An `open "<app>"` line runs
+  `open -a <app>` (launches or activates the app) and the client waits up to
+  8 s for that app to be frontmost before observing again. A `type` line may
+  contain `\n` escapes (for example a poem or a multi-paragraph note); with
+  `--execute` the client types each line and presses Enter between them. The
+  client reports success (`RESULT ok=True`) when the stream ends idle without
+  errors.
 - **Caveats:** the observer is one accessibility level deep under the front
   window and is a snapshot; the AppleScript bridge has not been verified on Mac
   hardware in this repo's test setup (its output parser and the loop are unit

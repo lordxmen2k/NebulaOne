@@ -20,6 +20,7 @@ development/demo switch, not a finished control loop.
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import time
 from dataclasses import dataclass
@@ -111,6 +112,8 @@ class InputDriver(Protocol):
 
     def type_text(self, text: str) -> None: ...
 
+    def open_app(self, name: str) -> None: ...
+
     def key(self, combo: str) -> KeySpec: ...
 
     def wait(self, ms: int) -> None: ...
@@ -151,6 +154,8 @@ class ActionExecutor:
                     self.driver.type_text(segment)
                 if index < len(segments) - 1:
                     self.driver.key("enter")
+        elif verb == "open":
+            self.driver.open_app(action["name"])
         elif verb == "key":
             self.driver.key(action["combo"])
         elif verb == "wait":
@@ -367,6 +372,22 @@ class QuartzDriver:
             self._cg.CGEventSetFlags(event, spec.flags)
             self._post(event)
         return spec
+
+    def open_app(self, name: str) -> None:
+        # macOS ``open -a NAME`` launches the app or activates it if running.
+        try:
+            proc = subprocess.run(
+                ["open", "-a", name],
+                capture_output=True,
+                text=True,
+                timeout=15.0,
+                check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            raise ExecutorError(f"could not open application {name!r}: {exc}") from exc
+        if proc.returncode != 0:
+            detail = proc.stderr.strip() or "open -a failed"
+            raise ExecutorError(f"could not open application {name!r}: {detail}")
 
     def wait(self, ms: int) -> None:
         time.sleep(ms / 1000.0)

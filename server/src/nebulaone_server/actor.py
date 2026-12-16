@@ -15,12 +15,13 @@ from .dsl import ActionSyntaxError, parse_action
 from .engine import ActorError, find_task
 from .virtual_desktop import Task, build_tasks
 
-SYSTEM_PROMPT = """You are a GUI agent on a virtual desktop. Reply with EXACTLY ONE line, chosen from this DSL:
+SYSTEM_PROMPT = """You are a GUI agent on a virtual desktop. Reply with EXACTLY one line, chosen from this DSL:
 click <nx> <ny>
 dblclick <nx> <ny>
 move <nx> <ny>
 scroll up|down|left|right <count>
 type "<text>"
+open "<app name>"  (for example: open "Notes")
 key <combo>        (for example: key enter, key ctrl+s)
 wait <ms>
 done
@@ -28,6 +29,7 @@ done
 Rules:
 - One single line only. No explanation, no numbering, no code fences, no quotes around the line.
 - Each element below already shows its exact click line; copy that whole line to click it.
+- To open or switch to an application the Goal names (for example "Open Notes", "use Notes", "open TextEdit", "in Safari", "Settings"), reply open "<app name>" first (for example: open "Notes"), even if another app is already focused or has a text field. Do not click Dock icons.
 - Typing only works when text_focus is true. If text_focus is false, click the text_area element first; a type line sent while text_focus is false is ignored.
 - Text MUST be wrapped in double quotes, like: type "Hello, world". Keep the whole action on one line; write line breaks inside the text as \\n.
 - If the Goal quotes the exact text to type, copy that text exactly (same capitalisation, no single quotes).

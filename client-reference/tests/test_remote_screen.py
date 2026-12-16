@@ -5,11 +5,17 @@ import sys
 import unittest
 from unittest import mock
 
-from nebulaone_refclient.cli import frame_message, main as refclient_main, run as refclient_run
+from nebulaone_refclient.cli import (
+    _wait_for_app_observation,
+    frame_message,
+    main as refclient_main,
+    run as refclient_run,
+)
 from nebulaone_refclient.executor import ActionExecutor
 from nebulaone_refclient.observer import (
     MacObserver,
     ObserverError,
+    frontmost_matches,
     make_observer,
     parse_observer_output,
 )
@@ -159,6 +165,9 @@ class RecordingDriver:
 
     def type_text(self, text):
         self.calls.append(("type", text))
+
+    def open_app(self, name):
+        self.calls.append(("open_app", name))
 
     def key(self, combo):
         self.calls.append(("key", combo))
@@ -310,6 +319,72 @@ class RemoteLoopEndToEndTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["ok"])
         self.assertEqual(result["error"]["code"], "observer_error")
         self.assertIn("System Events denied", result["error"]["message"])
+
+
+class FrontmostMatchTests(unittest.TestCase):
+    def test_frontmost_matches(self):
+        self.assertTrue(frontmost_matches("TextEdit", "TextEdit"))
+        self.assertTrue(frontmost_matches("notes", "Notes"))
+        self.assertTrue(frontmost_matches("TextEdit.app", "TextEdit"))
+        self.assertTrue(frontmost_matches("Visual Studio Code", "Code"))
+        self.assertFalse(frontmost_matches("Notes", "Terminal"))
+        self.assertFalse(frontmost_matches("", "Notes"))
+        self.assertFalse(frontmost_matches("Notes", ""))
+
+
+def _obs_app(name):
+    return {"state": {"frontmost_app": name}, "a11y": []}
+
+
+class WaitForAppTests(unittest.TestCase):
+    def test_polls_until_opened_app_is_frontmost(self):
+        obs = StubObserver([_obs_app("Terminal"), _obs_app("Terminal"), _obs_app("Notes")])
+        result = _wait_for_app_observation(obs, "Notes", timeout=2.0, poll=0.01)
+        self.assertEqual(result["state"]["frontmost_app"], "Notes")
+        self.assertEqual(obs.calls, 3)
+
+    def test_returns_last_observation_after_timeout(self):
+        obs = StubObserver([_obs_app("Terminal")])
+        result = _wait_for_app_observation(obs, "Notes", timeout=0.05, poll=0.01)
+        self.assertEqual(result["state"]["frontmost_app"], "Terminal")
+        self.assertGreaterEqual(obs.calls, 2)
+
+
+class OpenActionFlowTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.actor = RemoteActor(['open "Notes"', 'type "hello"', "done"])
+        self.server = WebSocketServer(actor=self.actor, port=0, observation_timeout=2.0)
+        self.port = await self.server.start()
+
+    async def asyncTearDown(self):
+        await self.server.close()
+
+    async def test_open_action_opens_app_and_waits_for_it_before_observing(self):
+        before = {"state": {"frontmost_app": "Terminal", "text_focus": False}, "a11y": []}
+        after_open = {"state": {"frontmost_app": "Notes", "text_focus": True}, "a11y": []}
+        later = {"state": {"frontmost_app": "Notes", "text_focus": True, "step": 2}, "a11y": []}
+        obs = StubObserver([before, after_open, later])
+        driver = RecordingDriver()
+        result = await refclient_run(
+            "127.0.0.1",
+            self.port,
+            "type hello",
+            timeout=5.0,
+            transport="ws",
+            executor=ActionExecutor(driver),
+            observer=obs,
+        )
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(
+            [a["line"] for a in result["actions"]], ['open "Notes"', 'type "hello"', "done"]
+        )
+        self.assertEqual(driver.calls[0], ("open_app", "Notes"))
+        seen = self.actor.episode.observations
+        self.assertEqual(seen[0]["state"]["frontmost_app"], "Terminal")
+        # The frame after `open` is only sent once Notes is frontmost.
+        self.assertEqual(seen[1]["state"]["frontmost_app"], "Notes")
+        self.assertEqual(seen[2]["state"].get("step"), 2)
+        self.assertEqual(obs.calls, 3)
 
 
 if __name__ == "__main__":

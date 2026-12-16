@@ -6,6 +6,7 @@ Supported lines:
   move <nx> <ny>
   scroll up|down|left|right <count>     count is 1..100
   type "<json string>"                  e.g. type "Hello, Nebula"
+  open "<json string>"                  e.g. open "Notes" (open or activate an app)
   key <combo>                           e.g. key ctrl+s, key enter
   wait <ms>                             ms is 0..60000
   done
@@ -75,6 +76,19 @@ def parse_action(line: str) -> dict:
         if not isinstance(value, str):
             raise ActionSyntaxError("type: text must decode to a string")
         return {"verb": "type", "text": value}
+
+    if verb == "open":
+        if len(rest) < 2 or not rest.startswith('"') or not rest.endswith('"'):
+            raise ActionSyntaxError(
+                'open: app name must be a double-quoted JSON string, e.g. open "Notes"'
+            )
+        try:
+            value = json.loads(rest)
+        except json.JSONDecodeError as exc:
+            raise ActionSyntaxError(f"open: invalid quoted string: {exc.msg}") from exc
+        if not isinstance(value, str) or not value.strip():
+            raise ActionSyntaxError("open: app name must be a non-empty string")
+        return {"verb": "open", "name": value.strip()}
 
     if verb == "key":
         if not rest or any(ch.isspace() for ch in rest):

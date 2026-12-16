@@ -240,6 +240,48 @@ class RemoteSessionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("repeated action", text)
         self.assertIn("stopped=repeated_action", text)
 
+    async def test_remote_goal_naming_app_emits_open_before_actor_step(self):
+        logs: list[str] = []
+        actor = RemoteScreenActor(['type "hi"', "done"])
+        session = NebulaSession(
+            actor=actor, tasks=build_tasks(), observation_timeout=1.0, log=logs.append
+        )
+        sent: list[dict] = []
+
+        async def send(msg):
+            sent.append(msg)
+
+        await session.start(send)
+        await session.receive(hello_message("remote-test"))
+        terminal_obs = {"state": {"frontmost_app": "Terminal"}, "a11y": []}
+        notes_obs = {"state": {"frontmost_app": "Notes", "text_focus": True}, "a11y": []}
+        later_obs = {"state": {"frontmost_app": "Notes", "text_focus": True, "step": 2}, "a11y": []}
+        await session.receive(frame_message(terminal_obs))
+        await session.receive({"type": "text", "ts": 0, "text": "use Notes to type hi"})
+        actions = lambda: [m for m in sent if m["type"] == "action"]  # noqa: E731
+        self.assertTrue(await wait_for(lambda: len(actions()) == 1))
+        self.assertEqual(actions()[0]["line"], 'open "Notes"')
+        self.assertEqual(actions()[0]["seq"], 1)
+        # No model step happens until the client sends a fresh observation.
+        self.assertEqual(actor.episode.observations, [])
+        await session.receive(frame_message(notes_obs))
+        self.assertTrue(await wait_for(lambda: len(actions()) == 2))
+        self.assertEqual(actions()[1]["line"], 'type "hi"')
+        await session.receive(frame_message(later_obs))
+        self.assertTrue(await wait_for(lambda: len(actions()) == 3))
+        self.assertEqual(actions()[2]["line"], "done")
+        self.assertTrue(
+            await wait_for(
+                lambda: any(m["type"] == "status" and m["state"] == "idle" for m in sent)
+            )
+        )
+        final = next(m for m in sent if m["type"] == "status" and m["state"] == "idle")
+        self.assertEqual(final["usage"], {"task": None, "steps": 3, "verified": None})
+        # The model's first observation is the freshly opened app.
+        seen = actor.episode.observations
+        self.assertEqual([o["state"]["frontmost_app"] for o in seen], ["Notes", "Notes"])
+        self.assertIn("auto-open from goal", "\n".join(logs))
+
     async def test_repeated_action_after_observation_changed_is_executed(self):
         logs: list[str] = []
         actor = RemoteScreenActor(["click 100 100", "click 100 100", "done"])

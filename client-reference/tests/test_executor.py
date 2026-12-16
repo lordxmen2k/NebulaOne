@@ -48,6 +48,9 @@ class FakeDriver:
     def type_text(self, text):
         self._record("type", text)
 
+    def open_app(self, name):
+        self._record("open_app", name)
+
     def key(self, combo):
         self._record("key", combo)
         return parse_key_combo(combo)
@@ -121,6 +124,11 @@ class ActionExecutorTests(unittest.TestCase):
     def test_type_with_only_newline_sends_enter(self):
         self.executor.execute_line('type "\\n"')
         self.assertEqual(self.driver.calls, [("key", "enter")])
+
+    def test_open_action_opens_app_through_driver(self):
+        action = self.executor.execute_line('open "Notes"')
+        self.assertEqual(action, {"verb": "open", "name": "Notes"})
+        self.assertEqual(self.driver.calls, [("open_app", "Notes")])
 
     def test_key_and_wait_and_done(self):
         self.executor.execute_line("key ctrl+shift+s")

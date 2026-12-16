@@ -70,6 +70,28 @@ class DesktopBehaviorTests(unittest.TestCase):
                 self.assertEqual(d.open_windows, [ICON_TO_WINDOW[label]])
                 self.assertEqual(d.focused, ICON_TO_WINDOW[label])
 
+    def test_open_action_opens_named_app(self):
+        for name, wid in [
+            ("Notes", "notes"),
+            ("notes", "notes"),
+            ("Settings", "settings"),
+            ("System Settings", "settings"),
+            ("Finder", "files"),
+        ]:
+            with self.subTest(name=name):
+                d = VirtualDesktop()
+                entry = d.apply(parse_action(f'open "{name}"'))
+                self.assertEqual(entry["event"], f"open:{wid}")
+                self.assertEqual(d.open_windows, [wid])
+                self.assertEqual(d.focused, wid)
+
+    def test_open_action_unknown_app_is_a_noop(self):
+        d = VirtualDesktop()
+        entry = d.apply(parse_action('open "Calculator"'))
+        self.assertEqual(entry["event"], "open-unknown:calculator")
+        self.assertEqual(d.open_windows, [])
+        self.assertIsNone(d.focused)
+
     def test_reopening_focuses_without_duplicate(self):
         d = VirtualDesktop()
         notes_n = ICONS["Notes"].norm_center()

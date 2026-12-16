@@ -18,7 +18,7 @@ import sys
 import time
 
 from nebulaone_refclient.executor import ActionExecutor, ExecutorError, make_driver
-from nebulaone_refclient.observer import ObserverError, make_observer
+from nebulaone_refclient.observer import ObserverError, frontmost_matches, make_observer
 from nebulaone_server.bench import percentile
 from nebulaone_server.protocol import (
     NDJSONDecoder,
@@ -38,6 +38,34 @@ def frame_message(observation: dict, display_id: str = "main") -> dict:
         "display_id": display_id,
         "observation": observation,
     }
+
+
+def _frontmost_app(observation: object) -> str:
+    if isinstance(observation, dict):
+        state = observation.get("state")
+        if isinstance(state, dict):
+            value = state.get("frontmost_app")
+            if isinstance(value, str):
+                return value
+    return ""
+
+
+def _wait_for_app_observation(
+    observer, app_name: str, timeout: float = 8.0, poll: float = 0.25
+) -> dict:
+    """Observe until the application opened by an ``open`` action is frontmost.
+
+    Returns the observation that matched, or the last observation if the app
+    never reported itself as frontmost before ``timeout``.
+    """
+    deadline = time.monotonic() + timeout
+    observation = observer.observe()
+    while not frontmost_matches(app_name, _frontmost_app(observation)):
+        if time.monotonic() >= deadline:
+            return observation
+        time.sleep(poll)
+        observation = observer.observe()
+    return observation
 
 
 def hello_message(client_id: str = "refclient") -> dict:
@@ -210,17 +238,24 @@ async def run(
                 result["actions"].append(msg)
                 step_ms.append(round((now - last) * 1000.0, 3))
                 last = now
+                executed_action = None
                 if executor is not None:
                     entry: dict = {"seq": msg.get("seq"), "line": msg["line"], "ok": True, "error": None}
                     try:
-                        executor.execute_line(msg["line"])
+                        executed_action = executor.execute_line(msg["line"])
                     except Exception as exc:  # report and keep consuming the stream
                         entry["ok"] = False
                         entry["error"] = f"{type(exc).__name__}: {exc}"
                     result["executed"].append(entry)
                 if observer is not None and msg["line"].strip() != "done":
                     try:
-                        await conn.send(frame_message(observer.observe()))
+                        if executed_action is not None and executed_action.get("verb") == "open":
+                            observation = _wait_for_app_observation(
+                                observer, executed_action["name"]
+                            )
+                        else:
+                            observation = observer.observe()
+                        await conn.send(frame_message(observation))
                         result["observations"] += 1
                     except Exception as exc:
                         result["error"] = {

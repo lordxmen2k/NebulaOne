@@ -29,6 +29,7 @@ __all__ = [
     "MacObserver",
     "OBSERVER_SCRIPT",
     "ObserverError",
+    "frontmost_matches",
     "make_observer",
     "parse_observer_output",
 ]
@@ -320,3 +321,17 @@ def make_observer() -> MacObserver:
             f"this client is running on {sys.platform!r}"
         )
     return MacObserver()
+
+
+def frontmost_matches(requested: str, actual: str) -> bool:
+    """True if ``actual`` (System Events process name) is the requested app."""
+    a = requested.strip().lower()
+    b = actual.strip().lower()
+    if not a or not b:
+        return False
+    if a == b:
+        return True
+    # Application display names can be longer than the process name:
+    # "Visual Studio Code" runs as process "Code".
+    words = [w for w in a.replace(".app", "").split() if w]
+    return b in words

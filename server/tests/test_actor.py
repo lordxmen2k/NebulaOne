@@ -97,6 +97,12 @@ class ActionLineExtractorTests(unittest.TestCase):
         self.assertLessEqual(len(ext.raw_text), 200)
 
 
+class PromptTests(unittest.TestCase):
+    def test_prompt_lists_open_app_action_and_rule(self):
+        self.assertIn('open "<app name>"', SYSTEM_PROMPT)
+        self.assertIn('open "Notes"', SYSTEM_PROMPT)
+
+
 class ObservationTests(unittest.TestCase):
     def test_first_turn_includes_goal_state_and_elements(self):
         task = build_tasks()[0]

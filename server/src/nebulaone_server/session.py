@@ -13,6 +13,7 @@ import time
 import uuid
 from typing import Callable
 
+from .apps import detect_app_to_open
 from .dsl import ActionSyntaxError, parse_action
 from .engine import ActorError, ScriptedActor, UnknownGoalError, first_line
 from .ollama import OllamaError
@@ -272,6 +273,22 @@ class NebulaSession:
                 return self._obs_count > after
         return True
 
+    async def _emit_observation_timeout(self) -> None:
+        self._log(
+            f"error session={self.session_id} code=observation_timeout: "
+            f"no observation frame within {self.observation_timeout}s"
+        )
+        await self._emit(
+            {
+                "type": "error",
+                "code": "observation_timeout",
+                "message": (
+                    f"client sent no observation frame within "
+                    f"{self.observation_timeout}s"
+                ),
+            }
+        )
+
     async def _run_goal(self, goal: str) -> None:
         try:
             episode = self.actor.begin(goal)
@@ -296,8 +313,26 @@ class NebulaSession:
         repeated_stop = False
         prev_line: str | None = None
         prev_sig: str | None = None
+        # Remote mode: if the goal names an application ("Open Notes…", "use
+        # Notes", "in TextEdit…"), open it before the first model step so the
+        # model plans against that app's real screen.
+        opening = detect_app_to_open(goal) if remote else None
+        auto_open = opening is not None and self.max_steps >= 1
         try:
-            for _ in range(self.max_steps):
+            if auto_open:
+                seen = self._obs_count
+                open_line = f"open {json.dumps(opening, ensure_ascii=False)}"
+                seq += 1
+                self._log(
+                    f"step {seq} action session={self.session_id}: {open_line} (auto-open from goal)"
+                )
+                await self._emit(
+                    {"type": "action", "line": open_line, "seq": seq, "ts": _now()}
+                )
+                if not await self._wait_for_observation(seen):
+                    await self._emit_observation_timeout()
+                    return
+            for _ in range(self.max_steps - (1 if auto_open else 0)):
                 await asyncio.sleep(0)
                 if remote:
                     snapshot = self.remote_observation
@@ -345,20 +380,7 @@ class NebulaSession:
                     prev_line = line
                     prev_sig = sig
                 if remote and not await self._wait_for_observation(seen):
-                    self._log(
-                        f"error session={self.session_id} code=observation_timeout: "
-                        f"no observation frame within {self.observation_timeout}s"
-                    )
-                    await self._emit(
-                        {
-                            "type": "error",
-                            "code": "observation_timeout",
-                            "message": (
-                                f"client sent no observation frame within "
-                                f"{self.observation_timeout}s"
-                            ),
-                        }
-                    )
+                    await self._emit_observation_timeout()
                     return
             if hit_limit:
                 self._log(

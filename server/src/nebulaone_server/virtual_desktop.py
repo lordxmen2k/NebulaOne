@@ -60,6 +60,14 @@ ICONS: dict[str, Rect] = {
 
 ICON_TO_WINDOW = {"Notes": "notes", "Settings": "settings", "Files": "files"}
 
+APP_ALIASES = {
+    "notes": "notes",
+    "settings": "settings",
+    "system settings": "settings",
+    "files": "files",
+    "finder": "files",
+}
+
 WINDOWS: dict[str, Window] = {
     "notes": Window(
         id="notes",
@@ -147,6 +155,14 @@ class VirtualDesktop:
                 event = "typed"
             else:
                 event = "typed-ignored"
+        elif verb == "open":
+            key = " ".join(str(action.get("name", "")).lower().split())
+            wid = APP_ALIASES.get(key)
+            if wid is not None:
+                self._open(wid)
+                event = f"open:{wid}"
+            else:
+                event = f"open-unknown:{key}"
         elif verb == "key":
             combo = action["combo"]
             if combo == "ctrl+s" and self.focused == "notes":
